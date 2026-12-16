@@ -403,3 +403,119 @@ fn historical_build_backup_survives_corrected_source_identification() {
     restored.import(&backup).unwrap();
     assert_eq!(restored.export().unwrap(), backup);
 }
+
+#[test]
+fn regression_shared_connector_shortage_survives_unknown_load() {
+    let mut b = fixture();
+    for part in &mut b.components {
+        match part.kind {
+            Kind::Cooler => part.specs.required_connectors = Some(vec!["SATA-power".into()]),
+            Kind::Cpu => part.specs.required_connectors = None,
+            _ => {}
+        }
+    }
+    let check = |b: &Bundle| compatibility::validate(&b.components.iter().collect::<Vec<_>>());
+    assert!(rule(&check(&b), "psu.connectors", Status::Incompatible));
+    assert!(
+        planner::plan(&b, &config(), &request())
+            .unwrap()
+            .candidates
+            .iter()
+            .all(|c| !c.missing.is_empty())
+    );
+    b.components
+        .iter_mut()
+        .find(|p| p.kind == Kind::Psu)
+        .unwrap()
+        .specs
+        .connectors
+        .as_mut()
+        .unwrap()
+        .push("SATA-power".into());
+    let findings = check(&b);
+    assert!(!rule(&findings, "psu.connectors", Status::Incompatible));
+    assert!(rule(&findings, "psu.connectors", Status::Unknown));
+}
+
+#[test]
+fn regression_partial_power_enforces_lower_bound() {
+    let mut b = fixture();
+    b.components
+        .iter_mut()
+        .find(|p| p.kind == Kind::Cooler)
+        .unwrap()
+        .specs
+        .power_w = None;
+    let plan = |limit| {
+        planner::plan(
+            &b,
+            &config(),
+            &planner::Request {
+                max_power_w: Some(limit),
+                ..request()
+            },
+        )
+        .unwrap()
+    };
+    let over = plan(100);
+    assert!(!over.candidates.is_empty());
+    assert!(over.candidates.iter().all(|c| !c.missing.is_empty()));
+    let boundary = plan(111);
+    let c = &boundary.candidates[0];
+    assert!(c.missing.is_empty());
+    assert_eq!(c.estimated_power_w, None);
+    assert!(!c.requirements_met);
+}
+
+#[test]
+fn regression_partial_power_requires_psu_headroom() {
+    let mut b = fixture();
+    b.components.retain(|p| p.kind != Kind::Gpu);
+    for p in &mut b.components {
+        match p.kind {
+            Kind::Cooler => p.specs.power_w = None,
+            Kind::Psu => p.specs.psu_w = Some(138),
+            _ => {}
+        }
+    }
+    let findings = compatibility::validate(&b.components.iter().collect::<Vec<_>>());
+    assert!(rule(
+        &findings,
+        "psu.capacity_125_percent",
+        Status::Incompatible
+    ));
+}
+
+#[test]
+fn regression_missing_specs_serialize_as_null() {
+    for (kind, field) in [
+        (Kind::Memory, "ram_gib"),
+        (Kind::Cpu, "cores"),
+        (Kind::Storage, "storage_gib"),
+        (Kind::Gpu, "vram_gib"),
+    ] {
+        let mut b = fixture();
+        let specs = &mut b
+            .components
+            .iter_mut()
+            .find(|p| p.kind == kind)
+            .unwrap()
+            .specs;
+        match kind {
+            Kind::Cpu => specs.cores = None,
+            Kind::Gpu => specs.vram_gib = None,
+            _ => specs.capacity_gib = None,
+        }
+        let mut r = request();
+        if kind == Kind::Gpu {
+            r.workload = "inference".into();
+            r.budget.minor = 200000;
+        }
+        let plan = planner::plan(&b, &config(), &r).unwrap();
+        let c = &plan.candidates[0];
+        assert!(c.missing.is_empty());
+        assert!(!c.requirements_met);
+        let json = serde_json::to_value(c).unwrap();
+        assert_eq!(json.get(field), Some(&serde_json::Value::Null), "{field}");
+    }
+}
