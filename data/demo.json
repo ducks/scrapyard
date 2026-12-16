@@ -1,0 +1,381 @@
+{
+  "schema_version": 1,
+  "components": [
+    {
+      "id": "cpu-6",
+      "kind": "cpu",
+      "manufacturer": "Synthetic Fixture Works",
+      "model": "Fixture / 6-core processor",
+      "specs": {
+        "socket": "AM4",
+        "supported_chipsets": [
+          "B450"
+        ],
+        "cores": 6,
+        "threads": 12,
+        "architecture": "x86_64",
+        "power_w": 65,
+        "required_connectors": [],
+        "linux_support": true
+      },
+      "evidence": [
+        {
+          "source": "scrapyard synthetic fixture v1",
+          "observed_at": "2026-12-15T12:00:00Z",
+          "quality": "estimated",
+          "note": "Invented test hardware, not manufacturer specifications or live listings."
+        }
+      ]
+    },
+    {
+      "id": "board-atx",
+      "kind": "motherboard",
+      "manufacturer": "Synthetic Fixture Works",
+      "model": "Fixture / ATX development board",
+      "specs": {
+        "socket": "AM4",
+        "chipset": "B450",
+        "bios_supported_cpus": [
+          "cpu-6"
+        ],
+        "bios_version": "fixture-v1",
+        "memory_generation": "DDR4",
+        "supported_memory_types": [
+          "udimm"
+        ],
+        "max_memory_gib": 64,
+        "memory_slots": 4,
+        "max_memory_speed_mts": 3200,
+        "form_factor": "ATX",
+        "ilm": "standard",
+        "storage_interfaces": [
+          "SATA",
+          "NVMe"
+        ],
+        "pcie_slot_lanes": 16,
+        "pcie_generation": 3,
+        "power_w": 35,
+        "required_connectors": [
+          "ATX24",
+          "EPS8"
+        ],
+        "linux_support": true
+      },
+      "evidence": [
+        {
+          "source": "scrapyard synthetic fixture v1",
+          "observed_at": "2026-12-15T12:00:00Z",
+          "quality": "estimated",
+          "note": "Invented test hardware, not manufacturer specifications or live listings."
+        }
+      ]
+    },
+    {
+      "id": "ram-16",
+      "kind": "memory",
+      "manufacturer": "Synthetic Fixture Works",
+      "model": "Fixture / 16 GiB DDR4 UDIMM",
+      "specs": {
+        "memory_generation": "DDR4",
+        "memory_type": "udimm",
+        "capacity_gib": 16,
+        "speed_mts": 2666,
+        "ranks": 2,
+        "power_w": 5,
+        "required_connectors": []
+      },
+      "evidence": [
+        {
+          "source": "scrapyard synthetic fixture v1",
+          "observed_at": "2026-12-15T12:00:00Z",
+          "quality": "estimated",
+          "note": "Invented test hardware, not manufacturer specifications or live listings."
+        }
+      ]
+    },
+    {
+      "id": "ssd-512",
+      "kind": "storage",
+      "manufacturer": "Synthetic Fixture Works",
+      "model": "Fixture / 512 GiB SATA SSD",
+      "specs": {
+        "capacity_gib": 512,
+        "interface": "SATA",
+        "power_w": 6,
+        "required_connectors": [
+          "SATA-power"
+        ]
+      },
+      "evidence": [
+        {
+          "source": "scrapyard synthetic fixture v1",
+          "observed_at": "2026-12-15T12:00:00Z",
+          "quality": "estimated",
+          "note": "Invented test hardware, not manufacturer specifications or live listings."
+        }
+      ]
+    },
+    {
+      "id": "psu-850",
+      "kind": "psu",
+      "manufacturer": "Synthetic Fixture Works",
+      "model": "Owned / 850 W ATX supply",
+      "specs": {
+        "psu_w": 850,
+        "connectors": [
+          "ATX24",
+          "EPS8",
+          "PCIe8",
+          "PCIe8",
+          "SATA-power"
+        ],
+        "form_factor": "ATX"
+      },
+      "evidence": [
+        {
+          "source": "scrapyard synthetic fixture v1",
+          "observed_at": "2026-12-15T12:00:00Z",
+          "quality": "estimated",
+          "note": "Invented test hardware, not manufacturer specifications or live listings."
+        }
+      ]
+    },
+    {
+      "id": "case-atx",
+      "kind": "case",
+      "manufacturer": "Synthetic Fixture Works",
+      "model": "Owned / steel ATX tower",
+      "specs": {
+        "supported_form_factors": [
+          "ATX",
+          "mATX"
+        ],
+        "gpu_clearance_mm": 330,
+        "cooler_clearance_mm": 165
+      },
+      "evidence": [
+        {
+          "source": "scrapyard synthetic fixture v1",
+          "observed_at": "2026-12-15T12:00:00Z",
+          "quality": "estimated",
+          "note": "Invented test hardware, not manufacturer specifications or live listings."
+        }
+      ]
+    },
+    {
+      "id": "cooler-am4",
+      "kind": "cooler",
+      "manufacturer": "Synthetic Fixture Works",
+      "model": "Fixture / active tower cooler",
+      "specs": {
+        "cooler_sockets": [
+          "AM4"
+        ],
+        "ilm": "standard",
+        "height_mm": 150,
+        "cooling": "active",
+        "power_w": 3,
+        "required_connectors": []
+      },
+      "evidence": [
+        {
+          "source": "scrapyard synthetic fixture v1",
+          "observed_at": "2026-12-15T12:00:00Z",
+          "quality": "estimated",
+          "note": "Invented test hardware, not manufacturer specifications or live listings."
+        }
+      ]
+    },
+    {
+      "id": "gpu-24",
+      "kind": "gpu",
+      "manufacturer": "Synthetic Fixture Works",
+      "model": "Fixture / 24 GiB accelerator",
+      "specs": {
+        "vram_gib": 24,
+        "length_mm": 310,
+        "pcie_lanes": 16,
+        "pcie_generation": 4,
+        "power_w": 350,
+        "required_connectors": [
+          "PCIe8",
+          "PCIe8"
+        ],
+        "linux_support": true,
+        "cuda": true
+      },
+      "evidence": [
+        {
+          "source": "scrapyard synthetic fixture v1",
+          "observed_at": "2026-12-15T12:00:00Z",
+          "quality": "estimated",
+          "note": "Invented test hardware, not manufacturer specifications or live listings."
+        }
+      ]
+    }
+  ],
+  "listings": [
+    {
+      "id": "prospect-cpu-6",
+      "url": "https://example.com/craigslist/0",
+      "source": "craigslist",
+      "component_id": "cpu-6",
+      "seller": "Fixture seller 0",
+      "location": "Portland, OR",
+      "advertised": "Synthetic listing for local testing only. Fixture / 6-core processor",
+      "quantity": 1,
+      "price_kind": "asking",
+      "price": {
+        "minor": 5500,
+        "currency": "USD"
+      },
+      "shipping": {
+        "minor": 0,
+        "currency": "USD"
+      },
+      "state": "discovered",
+      "verified_at": "2026-12-15T12:00:00Z"
+    },
+    {
+      "id": "prospect-board-atx",
+      "url": "https://example.com/ebay/1",
+      "source": "ebay",
+      "component_id": "board-atx",
+      "seller": "Fixture seller 1",
+      "location": "Portland, OR",
+      "advertised": "Synthetic listing for local testing only. Fixture / ATX development board",
+      "quantity": 1,
+      "price_kind": "asking",
+      "price": {
+        "minor": 6500,
+        "currency": "USD"
+      },
+      "shipping": {
+        "minor": 1000,
+        "currency": "USD"
+      },
+      "state": "discovered",
+      "verified_at": "2026-12-15T12:00:00Z"
+    },
+    {
+      "id": "prospect-ram-16",
+      "url": "https://example.com/ebay/2",
+      "source": "ebay",
+      "component_id": "ram-16",
+      "seller": "Fixture seller 2",
+      "location": "Portland, OR",
+      "advertised": "Synthetic listing for local testing only. Fixture / 16 GiB DDR4 UDIMM",
+      "quantity": 4,
+      "price_kind": "asking",
+      "price": {
+        "minor": 2000,
+        "currency": "USD"
+      },
+      "shipping": {
+        "minor": 1000,
+        "currency": "USD"
+      },
+      "state": "discovered",
+      "verified_at": "2026-12-15T12:00:00Z"
+    },
+    {
+      "id": "prospect-ssd-512",
+      "url": "https://example.com/craigslist/3",
+      "source": "craigslist",
+      "component_id": "ssd-512",
+      "seller": "Fixture seller 3",
+      "location": "Portland, OR",
+      "advertised": "Synthetic listing for local testing only. Fixture / 512 GiB SATA SSD",
+      "quantity": 1,
+      "price_kind": "asking",
+      "price": {
+        "minor": 2500,
+        "currency": "USD"
+      },
+      "shipping": {
+        "minor": 0,
+        "currency": "USD"
+      },
+      "state": "discovered",
+      "verified_at": "2026-12-15T12:00:00Z"
+    },
+    {
+      "id": "prospect-cooler-am4",
+      "url": "https://example.com/craigslist/4",
+      "source": "craigslist",
+      "component_id": "cooler-am4",
+      "seller": "Fixture seller 4",
+      "location": "Portland, OR",
+      "advertised": "Synthetic listing for local testing only. Fixture / active tower cooler",
+      "quantity": 1,
+      "price_kind": "asking",
+      "price": {
+        "minor": 1500,
+        "currency": "USD"
+      },
+      "shipping": {
+        "minor": 0,
+        "currency": "USD"
+      },
+      "state": "discovered",
+      "verified_at": "2026-12-15T12:00:00Z"
+    },
+    {
+      "id": "prospect-gpu-24",
+      "url": "https://example.com/ebay/5",
+      "source": "ebay",
+      "component_id": "gpu-24",
+      "seller": "Fixture seller 5",
+      "location": "Portland, OR",
+      "advertised": "Synthetic listing for local testing only. Fixture / 24 GiB accelerator",
+      "quantity": 1,
+      "price_kind": "asking",
+      "price": {
+        "minor": 27000,
+        "currency": "USD"
+      },
+      "shipping": {
+        "minor": 1000,
+        "currency": "USD"
+      },
+      "state": "discovered",
+      "verified_at": "2026-12-15T12:00:00Z"
+    },
+    {
+      "id": "unidentified-prospect",
+      "url": "https://example.com/unknown",
+      "source": "manual",
+      "location": "Portland, OR",
+      "advertised": "Server lot. CPU model and RAM type not provided.",
+      "quantity": 1,
+      "price_kind": "auction_bid",
+      "price": {
+        "minor": 3000,
+        "currency": "USD"
+      },
+      "state": "watching"
+    }
+  ],
+  "inventory": [
+    {
+      "id": "owned-case-atx",
+      "component_id": "case-atx",
+      "state": "available",
+      "location": "Workshop / shelf B",
+      "cost": {
+        "minor": 0,
+        "currency": "USD"
+      }
+    },
+    {
+      "id": "owned-psu-850",
+      "component_id": "psu-850",
+      "state": "available",
+      "location": "Workshop / shelf B",
+      "cost": {
+        "minor": 0,
+        "currency": "USD"
+      }
+    }
+  ]
+}
