@@ -294,8 +294,8 @@ fn planner_inference_memory_quantities() {
     let p = planner::plan(&fixture(), &config(), &r).unwrap();
     let best = &p.candidates[0];
     assert!(best.requirements_met);
-    assert!(best.ram_gib >= 32);
-    assert_eq!(best.vram_gib, 24);
+    assert!(best.ram_gib.is_some_and(|n| n >= 32));
+    assert_eq!(best.vram_gib, Some(24));
     assert!(
         best.bom
             .iter()
@@ -376,7 +376,7 @@ fn explicit_minimum_cannot_lower_workload_requirements() {
     assert!(
         p.candidates
             .iter()
-            .all(|c| !c.requirements_met || c.vram_gib >= 24)
+            .all(|c| !c.requirements_met || c.vram_gib.is_some_and(|n| n >= 24))
     );
 }
 

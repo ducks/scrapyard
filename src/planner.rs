@@ -41,10 +41,10 @@ pub struct Candidate {
     pub missing: Vec<Kind>,
     pub findings: Vec<Finding>,
     pub status: Status,
-    pub cores: u64,
-    pub ram_gib: u64,
-    pub vram_gib: u64,
-    pub storage_gib: u64,
+    pub cores: Option<u64>,
+    pub ram_gib: Option<u64>,
+    pub vram_gib: Option<u64>,
+    pub storage_gib: Option<u64>,
     pub estimated_power_w: Option<u64>,
     pub requirements_met: bool,
     pub assembly_order: Vec<String>,
@@ -243,12 +243,11 @@ impl Search<'_> {
             if compatibility::aggregate(&findings) == Status::Incompatible {
                 return;
             }
-            let sum = |kind: Kind, f: fn(&Specs) -> Option<u32>| -> u64 {
+            let sum = |kind: Kind, f: fn(&Specs) -> Option<u32>| -> Option<u64> {
                 parts
                     .iter()
                     .filter(|p| p.kind == kind)
-                    .filter_map(|p| f(&p.specs))
-                    .map(u64::from)
+                    .map(|p| f(&p.specs).map(u64::from))
                     .sum()
             };
             let cores = sum(Kind::Cpu, |s| s.cores);
@@ -275,22 +274,24 @@ impl Search<'_> {
             {
                 missing.push(Kind::Gpu);
             }
-            let meets = cores >= u64::from(self.profile.min_cores)
-                && ram
-                    >= u64::from(
+            let meets = cores.is_some_and(|n| n >= u64::from(self.profile.min_cores))
+                && ram.is_some_and(|n| {
+                    n >= u64::from(
                         self.r
                             .min_ram_gib
                             .unwrap_or(0)
                             .max(self.profile.min_ram_gib),
                     )
-                && vram
-                    >= u64::from(
+                })
+                && vram.is_some_and(|n| {
+                    n >= u64::from(
                         self.r
                             .min_vram_gib
                             .unwrap_or(0)
                             .max(self.profile.min_vram_gib),
                     )
-                && storage >= u64::from(self.profile.min_storage_gib)
+                })
+                && storage.is_some_and(|n| n >= u64::from(self.profile.min_storage_gib))
                 && self
                     .r
                     .max_power_w
