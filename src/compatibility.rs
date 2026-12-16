@@ -75,6 +75,57 @@ fn limit(out: &mut Vec<Finding>, rule: &str, used: Option<u64>, maximum: Option<
         ),
     });
 }
+fn installed_bios(board: &Specs, cpu: &str) -> Finding {
+    let rule = "bios.installed_version";
+    let Some(version) = board.bios_version.as_deref() else {
+        return finding(
+            rule,
+            Status::Unknown,
+            "Read the installed BIOS version and verify CPU support",
+        );
+    };
+    let mut yes = false;
+    let mut no = false;
+    let mut sources = Vec::new();
+    for row in &board.bios_support {
+        if row.cpu_id != cpu
+            || row.version != version
+            || !matches!(
+                row.evidence.quality,
+                Quality::Measured | Quality::Advertised
+            )
+        {
+            continue;
+        }
+        yes |= row.supported;
+        no |= !row.supported;
+        sources.push(row.evidence.source.as_str());
+    }
+    let detail = format!("CPU {cpu}, BIOS {version}, sources {}", sources.join(", "));
+    match (yes, no) {
+        (true, true) => finding(
+            rule,
+            Status::Unknown,
+            format!("Resolve conflicting support records for {detail}"),
+        ),
+        (false, true) => finding(
+            rule,
+            Status::Incompatible,
+            format!("Unsupported combination for {detail}"),
+        ),
+        (true, false) => finding(
+            rule,
+            Status::Compatible,
+            format!("Support recorded for {detail}"),
+        ),
+        (false, false) => finding(
+            rule,
+            Status::Unknown,
+            format!("Verify CPU {cpu} against the manufacturer matrix for BIOS {version}"),
+        ),
+    }
+}
+
 pub const ESSENTIAL: [Kind; 7] = [
     Kind::Cpu,
     Kind::Motherboard,
@@ -147,13 +198,7 @@ pub fn validate(parts: &[&Component]) -> Vec<Finding> {
             Some(&cpu.id),
             board.specs.bios_supported_cpus.as_ref(),
         );
-        if board.specs.bios_version.is_none() {
-            out.push(finding(
-                "bios.installed_version",
-                Status::Unknown,
-                "Read the installed BIOS version and verify it supports this CPU before assembly",
-            ));
-        }
+        out.push(installed_bios(&board.specs, &cpu.id));
     }
     let memory: Vec<_> = parts.iter().filter(|c| c.kind == Kind::Memory).collect();
     if let Some(board) = first(Kind::Motherboard) {
