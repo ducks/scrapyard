@@ -255,11 +255,8 @@ impl Search<'_> {
             let ram = sum(Kind::Memory, |s| s.capacity_gib);
             let vram = sum(Kind::Gpu, |s| s.vram_gib);
             let storage = sum(Kind::Storage, |s| s.capacity_gib);
-            let power: Option<u64> = parts
-                .iter()
-                .filter(|p| p.kind != Kind::Psu && p.kind != Kind::Case)
-                .map(|p| p.specs.power_w.map(u64::from))
-                .sum();
+            let (known_power, complete) = compatibility::power_load(&parts);
+            let power = complete.then_some(known_power);
             let mut missing: Vec<_> = compatibility::ESSENTIAL
                 .iter()
                 .filter(|k| !parts.iter().any(|p| p.kind == **k))
@@ -299,7 +296,7 @@ impl Search<'_> {
             if self
                 .r
                 .max_power_w
-                .is_some_and(|max| power.is_some_and(|p| p > u64::from(max)))
+                .is_some_and(|max| known_power > u64::from(max))
             {
                 return;
             }
