@@ -109,6 +109,14 @@ pub struct Evidence {
     pub quality: Quality,
     pub note: String,
 }
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BiosSupport {
+    pub cpu_id: String,
+    pub version: String,
+    pub supported: bool,
+    pub evidence: Evidence,
+}
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Specs {
@@ -117,6 +125,8 @@ pub struct Specs {
     pub supported_chipsets: Option<Vec<String>>,
     pub bios_supported_cpus: Option<Vec<String>>,
     pub bios_version: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bios_support: Vec<BiosSupport>,
     pub memory_generation: Option<String>,
     pub memory_type: Option<String>,
     pub supported_memory_types: Option<Vec<String>>,
@@ -337,6 +347,15 @@ impl Component {
         identity(&self.id)?;
         ensure!(!self.model.trim().is_empty(), "model is required");
         evidence(&self.evidence)?;
+        for entry in &self.specs.bios_support {
+            ensure!(
+                self.kind == Kind::Motherboard,
+                "BIOS matrix requires a motherboard"
+            );
+            identity(&entry.cpu_id)?;
+            ensure!(!entry.version.trim().is_empty(), "BIOS version required");
+            evidence(std::slice::from_ref(&entry.evidence))?;
+        }
         if let Some(d) = &self.release_date {
             chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d")?;
         }
