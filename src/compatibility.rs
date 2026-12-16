@@ -84,6 +84,22 @@ pub const ESSENTIAL: [Kind; 7] = [
     Kind::Case,
     Kind::Cooler,
 ];
+/// The known subtotal remains a lower bound when individual draws are missing.
+pub(crate) fn power_load(parts: &[&Component]) -> (u64, bool) {
+    let mut known = 0;
+    let mut complete = true;
+    for part in parts
+        .iter()
+        .filter(|p| !matches!(p.kind, Kind::Psu | Kind::Case))
+    {
+        match part.specs.power_w {
+            Some(w) => known += u64::from(w),
+            None => complete = false,
+        }
+    }
+    (known, complete)
+}
+
 /// Inputs represent physical units, so repeated DIMMs count towards capacity and slots.
 pub fn validate(parts: &[&Component]) -> Vec<Finding> {
     let mut out = Vec::new();
@@ -265,37 +281,61 @@ pub fn validate(parts: &[&Component]) -> Vec<Finding> {
             .iter()
             .filter(|c| c.kind != Kind::Psu && c.kind != Kind::Case)
             .collect();
-        let watts: Option<u64> = loads.iter().map(|c| c.specs.power_w.map(u64::from)).sum();
-        limit(
-            &mut out,
-            "psu.capacity_125_percent",
-            watts.map(|w| (w * 125).div_ceil(100)),
-            psu.specs.psu_w.map(u64::from),
-        );
-        for c in &loads {
-            match (&c.specs.required_connectors, &psu.specs.connectors) {
-                (Some(req), Some(have)) => {
-                    let all = req.iter().all(|r| {
-                        req.iter().filter(|x| *x == r).count()
-                            <= have.iter().filter(|x| *x == r).count()
-                    });
-                    out.push(finding(
-                        "psu.connectors",
-                        if all {
-                            Status::Compatible
-                        } else {
-                            Status::Incompatible
-                        },
-                        format!("Check connectors for {}: {:?}", c.model, req),
-                    ));
+        let (known, complete) = power_load(parts);
+        let required = (known * 125).div_ceil(100);
+        let capacity = psu.specs.psu_w.map(u64::from);
+        if !complete && capacity.is_some_and(|w| required > w) {
+            out.push(finding(
+                "psu.capacity_125_percent",
+                Status::Incompatible,
+                format!("Known loads alone require at least {required} W with headroom"),
+            ));
+        } else {
+            limit(
+                &mut out,
+                "psu.capacity_125_percent",
+                complete.then_some(required),
+                capacity,
+            );
+        }
+
+        let mut demand = std::collections::BTreeMap::new();
+        let mut unknown = false;
+        for load in loads {
+            if let Some(connectors) = &load.specs.required_connectors {
+                for connector in connectors {
+                    *demand.entry(connector).or_insert(0usize) += 1;
                 }
-                _ => out.push(finding(
-                    "psu.connectors",
-                    Status::Unknown,
-                    format!("Verify power connectors and pinout for {}", c.model),
-                )),
+            } else {
+                unknown = true;
             }
         }
+        let mut shortages = Vec::new();
+        if let Some(have) = &psu.specs.connectors {
+            for (name, count) in &demand {
+                let available = have.iter().filter(|c| c == name).count();
+                if available < *count {
+                    shortages.push(format!(
+                        "{name} requires at least {count}, available {available}"
+                    ));
+                }
+            }
+        }
+        out.push(if !shortages.is_empty() {
+            finding("psu.connectors", Status::Incompatible, shortages.join(", "))
+        } else if unknown || psu.specs.connectors.is_none() {
+            finding(
+                "psu.connectors",
+                Status::Unknown,
+                "Verify missing connector counts for all loads and the PSU",
+            )
+        } else {
+            finding(
+                "psu.connectors",
+                Status::Compatible,
+                format!("Combined connector demand {demand:?} fits PSU"),
+            )
+        });
         if let Some(case) = first(Kind::Case) {
             member(
                 &mut out,
