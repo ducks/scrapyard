@@ -25,3 +25,7 @@ payloads for versioned typed optional fields. Histories are separate append-only
 rows. Export bundles include schema version, all entities and histories. CSV uses
 a documented entity/id/payload envelope to preserve nested fields losslessly.
 Future migrations may promote frequently queried specs to indexed SQL columns.
+
+Candidate core, RAM, VRAM and storage totals are null when a selected part lacks
+the relevant specification. An absent category contributes zero units and required
+absences are listed in missing. Historical numeric totals remain unchanged.

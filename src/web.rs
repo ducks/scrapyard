@@ -423,7 +423,10 @@ fn workspace(
             escape(&plan.scope)
         ));
         for (n, c) in plan.candidates.iter().enumerate() {
-            h.push_str(&format!("<article class=candidate><div class=section-head><h3>Route {:02} <span class=badge>{:?}</span></h3><strong>{}</strong></div><p>{} cores · {} GiB RAM · {} GiB VRAM · {} GiB storage</p><p>Capacity requirements met: {}. Missing core categories: {:?}.</p><ul>",n+1,c.status,price(Some(&c.acquisition)),c.cores,c.ram_gib,c.vram_gib,c.storage_gib,c.requirements_met,c.missing));
+            let capacity = |value: Option<u64>, unit: &str| {
+                value.map_or_else(|| "unknown".to_owned(), |n| format!("{n}{unit}"))
+            };
+            h.push_str(&format!("<article class=candidate><div class=section-head><h3>Route {:02} <span class=badge>{:?}</span></h3><strong>{}</strong></div><p>Cores {} · RAM {} · VRAM {} · Storage {}</p><p>Capacity requirements met: {}. Missing core categories: {:?}.</p><ul>",n+1,c.status,price(Some(&c.acquisition)),capacity(c.cores,""),capacity(c.ram_gib," GiB"),capacity(c.vram_gib," GiB"),capacity(c.storage_gib," GiB"),c.requirements_met,c.missing));
             for item in &c.bom {
                 let name = b
                     .components
