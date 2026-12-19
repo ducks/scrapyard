@@ -1,5 +1,6 @@
 """Exercise real HTTP sessions against an isolated accounts file."""
 import http.cookiejar
+import json
 import os
 from pathlib import Path
 import re
@@ -37,6 +38,67 @@ class Browser:
 
     def post(self, action, status=200, **fields):
         return self.request("/action", status, action=action, **fields)
+
+
+def mcp_flow(a, b):
+    def token(user):
+        assert "Generate token" in user.request("/connections")
+        return re.search(r'value="(sy_[0-9a-f]{64})"', user.post("issue_token"))[1]
+
+    def rpc(secret, method, params, status=200):
+        headers = {"Accept": "application/json, text/event-stream",
+                   "Content-Type": "application/json", "Authorization": "Bearer " + secret}
+        data = json.dumps(dict(jsonrpc="2.0", id=1, method=method, params=params)).encode()
+        req = urllib.request.Request(origin + "/mcp", data, headers)
+        try:
+            result = a.client.open(req, timeout=8)
+        except urllib.error.HTTPError as exc:
+            result = exc
+        body = result.read()
+        assert result.status == status, (result.status, body[:300])
+        if status == 200:
+            response = json.loads(body)
+            assert "result" in response, response
+            return response["result"]
+
+    def call(secret, args=None, fail=False):
+        response = rpc(secret, "tools/call", {
+            "name": "list_inventory" if args is None else "create_build",
+            "arguments": args or {}})
+        assert response.get("isError", False) == fail, response
+        if not fail:
+            return json.loads(response["content"][0]["text"])
+
+    alice, bob = token(a), token(b)
+    assert alice not in a.request("/connections")
+    rpc("", "tools/list", {}, 401)
+    info = rpc(alice, "initialize", dict(protocolVersion="2025-06-18", capabilities={},
+                                  clientInfo=dict(name="fixture", version="1")))
+    assert "tools" in info["capabilities"], info
+    assert {t["name"] for t in rpc(alice, "tools/list", {})["tools"]} == {"list_inventory", "create_build"}
+    a.post("add_item", category="GPU", model="Spare", note="confidential")
+    inventory = call(alice)
+    assert "confidential" not in str(inventory)
+    spare = inventory["items"][0]["id"]
+    assert not call(bob)["items"]
+    draft = dict(name="Studio", existing_ids=[spare], bundle=dict(name="Lot", cost="145.50"),
+                 parts=[dict(category="Memory", model="Example", quantity=2)])
+    call(bob, draft, True)
+    assert not call(bob)["items"]
+    assert not call(alice, dict(draft, dry_run=True))["created"]
+    bad = dict(draft, parts=draft["parts"] + [dict(category="CPU", model="Test", cost="1")])
+    call(alice, bad, True)
+    assert call(alice) == inventory
+    assert db.execute("SELECT count(*) FROM acquisitions").fetchone()[0] == 0
+    result = call(alice, draft)
+    assert result["created"] and result["units"] == 3
+    assert "Studio" in a.request(result["url"].removeprefix(origin))
+    call(alice, draft, True)
+    assert db.execute("SELECT cost FROM acquisitions").fetchall() == [(14550,)]
+    assert len(call(alice)["items"]) == 3
+    a.post("revoke_token")
+    rpc(alice, "tools/list", {}, 401)
+    assert not call(bob)["items"]
 
 
 def scenario():
@@ -110,6 +172,7 @@ def scenario():
     assert "Sign in" in a.request("/inventory")
     a.post("login", 422, username="alice", password="not the right password")
     assert "Second" in a.post("login", username="alice", password=password)
+    mcp_flow(a,b)
     assert not db.execute("PRAGMA foreign_key_check").fetchall()
 
 

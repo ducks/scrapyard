@@ -10,3 +10,10 @@ validate origin and CSRF, perform owner-scoped operations and redirect after suc
 A separate public query retrieves only public fields by a live sharing token.
 SQLite foreign keys enforce ownership across joins. The private workbench is preserved
 on feature/industrial-workbench and has no request path into this application.
+
+The stateless MCP endpoint authenticates a bearer credential independently on
+each HTTP request. A tool checks the digest again inside its database transaction.
+The owner is resolved by the server. Build creation uses the browser's domain
+validation and writes the bundle, parts and assignments in one transaction.
+Preview uses the same operations with rollback. Tool output explicitly selects
+fields and excludes notes, prices and share tokens.

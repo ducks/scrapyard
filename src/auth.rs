@@ -8,7 +8,7 @@ pub struct Session {
     pub username: String,
     pub csrf: String,
 }
-fn digest(secret: &str) -> Vec<u8> {
+pub(crate) fn digest(secret: &str) -> Vec<u8> {
     Sha256::digest(secret.as_bytes()).to_vec()
 }
 pub fn lookup(db: &Connection, secret: &str) -> Result<Option<Session>> {

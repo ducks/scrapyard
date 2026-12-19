@@ -27,6 +27,7 @@ pub fn init(cfg: &Config) -> Result<()> {
         ),
         _ => anyhow::bail!("Expected a Scrapyard accounts database or an empty file"),
     }
+    tx.execute_batch(include_str!("../migrations/002_mcp.sql"))?;
     tx.commit()?;
     Ok(())
 }
@@ -54,6 +55,15 @@ pub fn shared(db: &Connection, token: &str) -> Result<Option<PublicBuild>> {
     Ok(Some(build))
 }
 pub fn mutate(db: &Connection, user: i64, f: &Form, cfg: &Config) -> Result<String> {
+    Ok(write(db, user, f, cfg)?.0)
+}
+// Return the generated primary key alongside the browser redirect for batch inserts.
+pub(crate) fn write(
+    db: &Connection,
+    user: i64,
+    f: &Form,
+    cfg: &Config,
+) -> Result<(String, String)> {
     let action = value(f, "action");
     let key = value(f, "id");
     let item = value(f, "item");
@@ -92,5 +102,5 @@ if action=="add_item"{db.execute("INSERT INTO items VALUES(?,?,?,?,?,?,nullif(?,
 "delete_item"=>{dest="/inventory".into();db.execute("DELETE FROM items WHERE owner=?1 AND id=?2 AND NOT EXISTS(SELECT 1 FROM assignments WHERE owner=?1 AND item=?2)",params![user,key])?}
 _=>return Err(Problem("Unknown action.").into())};
     require(n == 1, unavailable)?;
-    Ok(dest)
+    Ok((dest, new))
 }

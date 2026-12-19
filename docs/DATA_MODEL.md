@@ -10,3 +10,6 @@ A build has a name, public description, stage and optional unique share token.
 Assignments match the owner on both sides. Removing a build releases all its
 items. Assigned items must be detached before deletion. Sessions expire and
 store a digest of the browser secret, a CSRF token and the account reference.
+
+The additive mcp_tokens table stores one token digest per account. Only the
+issuance response contains the original token. Removing the row revokes access.

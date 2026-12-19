@@ -29,6 +29,7 @@ struct Page<'a> {
     stages: &'a [&'a str],
     subtotal: String,
     priced: usize,
+    connected: bool,
 }
 pub fn app(cfg: Config) -> Result<Router> {
     let font = cfg
@@ -42,7 +43,7 @@ pub fn app(cfg: Config) -> Result<Router> {
     let alias = canonical
         .strip_prefix("http://127.0.0.1")
         .map(|port| format!("localhost{port}"));
-    Ok(Router::new().route("/",get(view)).route("/register",get(view)).route("/builds",get(view)).route("/builds/{id}",get(view)).route("/inventory",get(view)).route("/acquisitions",get(view)).route("/share/{id}",get(view)).route("/action",post(change))
+    Ok(Router::new().route("/mcp",post(crate::mcp::endpoint)).route("/connections",get(view)).route("/",get(view)).route("/register",get(view)).route("/builds",get(view)).route("/builds/{id}",get(view)).route("/inventory",get(view)).route("/acquisitions",get(view)).route("/share/{id}",get(view)).route("/action",post(change))
 .route("/static/{file}",get(asset)).route("/favicon.ico",get(||async{asset(Path("mark.svg".into())).await}))
 .route("/static/display.woff2",get(move||async move{match font{Some(bytes)=>([(header::CONTENT_TYPE,"font/woff2")],bytes).into_response(),None=>StatusCode::NOT_FOUND.into_response()}}))
 .layer(DefaultBodyLimit::max(65536))
@@ -124,6 +125,7 @@ async fn view(State(cfg): State<App>, uri: Uri, h: HeaderMap) -> Response {
             stages: &STAGES,
             subtotal: String::new(),
             priced: 0,
+            connected: false,
         };
         if let Some(token) = path.strip_prefix("/share/") {
             let Some(public) = store::shared(&tx, token)? else {
@@ -137,6 +139,12 @@ async fn view(State(cfg): State<App>, uri: Uri, h: HeaderMap) -> Response {
             }
             p.username = s.username;
             p.csrf = s.csrf;
+            p.connected = path == "/connections"
+                && tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM mcp_tokens WHERE owner=?)",
+                    [s.owner],
+                    |r| r.get(0),
+                )?;
             p.data = store::workspace(&tx, s.owner)?;
             if let Some(key) = path.strip_prefix("/builds/") {
                 let Some(pos) = p.data.builds.iter().position(|b| b.id == key) else {
@@ -202,7 +210,14 @@ async fn change(State(cfg): State<App>, h: HeaderMap, axum::Form(f): axum::Form<
         if csrf != s.csrf {
             return Ok(StatusCode::FORBIDDEN.into_response());
         }
-        let res = if action == "logout" {
+        let res = if action == "issue_token" {
+            let token=format!("sy_{}{}",id(),id());
+            require(tx.execute("INSERT OR IGNORE INTO mcp_tokens(owner,digest) VALUES(?,?)",rusqlite::params![s.owner,auth::digest(&token)])?==1,"Revoke the active token first.")?;
+            Html(format!(r#"<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MCP token</title><link rel="stylesheet" href="/static/style.css"><main><section><h2>MCP token</h2><p>Copy this secret now. It will only appear once. Save it in your client's secret store and keep it out of chats.</p><label>SCRAPYARD_TOKEN<input readonly value="{token}"></label><a href="/connections">Return to connections</a></section></main></html>"#)).into_response()
+        } else if action=="revoke_token" {
+            tx.execute("DELETE FROM mcp_tokens WHERE owner=?", [s.owner])?;
+            Redirect::to("/connections").into_response()
+        } else if action == "logout" {
             auth::logout(&tx, secret)?;
             let mut r = Redirect::to("/").into_response();
             set_cookie(&cfg, &mut r, "sy_session", "", 0);

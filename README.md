@@ -41,3 +41,36 @@ Omit it for local system font lookup and fallback. Never commit private assets.
 
 Run make check for formatting, lint, database tests, HTTP workflows and packaging tests.
 The HTTP tests use ephemeral loopback ports and synthetic accounts.
+
+## Connect an MCP client
+
+Sign in and open the MCP link next to your username, or visit
+http://127.0.0.1:8741/connections. Generate a personal token and save it immediately
+in your client's secret store. Scrapyard only retains its digest. Each account has
+one token. Revoking it disconnects every client using it, even after signing out.
+
+Use Streamable HTTP at /mcp with bearer authentication. In Bash, configure Codex
+once with the command below. Substitute your deployed origin if hosting elsewhere.
+
+    codex mcp add scrapyard --url http://127.0.0.1:8741/mcp --bearer-token-env-var SCRAPYARD_TOKEN
+
+For a local session, supply the token at the hidden prompt in the same shell
+used to launch Codex. Keep the secret out of chat, command history and source files.
+
+    read -rs -p 'Scrapyard token > ' SCRAPYARD_TOKEN && echo
+    export SCRAPYARD_TOKEN
+    codex
+    unset SCRAPYARD_TOKEN
+
+Try asking your assistant to check inventory and dry-run a private build named
+Studio with a used motherboard and two memory modules acquired together for $120.
+Specify the actual models and explicitly request creation when ready.
+
+- list_inventory returns build names, stages, item IDs, assignments, categories and currency.
+- create_build takes a name, optional existing_ids for spares, parts for new units,
+  and an optional bundle covering all new units. Use decimal strings for costs.
+  Omit missing prices. A dry run validates the same transaction and rolls it back.
+  A repeated build name is rejected. Check inventory before retrying a renamed build.
+
+Tokens allow these two tools only. Neither returns private notes, prices or share links.
+Keep the database and tokens private. Use HTTPS outside loopback.

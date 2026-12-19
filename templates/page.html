@@ -37,7 +37,7 @@
 <link rel="stylesheet" href="/static/style.css"><link rel="icon" href="/favicon.ico"></head>
 <body><a class="skip" href="#main">Skip to content</a>
 <header><div class="strip"><span><i></i>{{ cfg.organization }}</span>
-{% if !username.is_empty() %}{% call form("logout","") %}<span>@{{ username }} <button>Sign out</button></span></form>
+{% if !username.is_empty() %}{% call form("logout","") %}<span><a href="/connections">@{{ username }} / MCP</a> <button>Sign out</button></span></form>
 {% else if tab=="public" %}<span>Public build</span>{% else %}<span>Account access</span>{% endif %}</div>
 <div class="mast"><div><h1><a href="/">{{ cfg.name }}</a></h1><p>{{ cfg.tagline }}</p></div>
 <figure><img src="/static/rack.svg" alt="Rack server with an extended drive tray"><figcaption>Fig. 01 / Reclaimed compute</figcaption></figure></div>
@@ -58,6 +58,17 @@
 <label>Password<input name="password" type="password" autocomplete="{% if tab=="/register" %}new{% else %}current{% endif %}-password" minlength="12" required></label>
 {% if tab=="/register" %}<small>Use at least 12 characters.</small><button>Create account</button><a href="/">Back to sign in</a>
 {% else %}<button>Sign in</button>{% if cfg.registration %}<a href="/register">Create account ↗</a>{% endif %}{% endif %}</form></aside></section>
+{% else if tab=="/connections" %}
+<section><div><strong>Account / {{ username }}</strong><h2 class="lead">Connect MCP</h2>
+<p>Let an assistant list build names and inventory labels, assign spare parts and create private builds with acquisitions. It cannot publish, delete or read private notes.</p>
+<label>Streamable HTTP endpoint<input readonly value="{{ cfg.origin }}/mcp"></label>
+<p>Use bearer authentication. For Codex, set SCRAPYARD_TOKEN in the environment before launch and run</p>
+<code>codex mcp add scrapyard --url {{ cfg.origin }}/mcp --bearer-token-env-var SCRAPYARD_TOKEN</code></div>
+<aside><h3>Personal access token</h3>
+{% if connected %}<p>Active. Revoking access disconnects all clients using this token.</p>
+{% call form("revoke_token","") %}<button>Revoke token</button></form>
+{% else %}<p>Disconnected. Keep this token private. It stays valid until revoked.</p>
+{% call form("issue_token","") %}<button>Generate token</button></form>{% endif %}</aside></section>
 {% else if tab=="/builds" %}
 <section><div><div class="section-head"><h2>Builds</h2><span>01 / Machines</span></div>
 {% for b in data.builds %}<a class="row" href="/builds/{{ b.id }}"><small>{{ b.stage }} / {% if b.share.is_empty() %}Private{% else %}Shared{% endif %}</small><h3>{{ b.name }} ↗</h3>{{ b.count }} parts</a>
