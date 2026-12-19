@@ -9,7 +9,7 @@
 <body>
 <a class="skip" href="#main">Skip to catalogue</a>
 <header>
-<div class="strip"><span><i></i>{{ organization }}</span><a href="index.html">@{{ handle }}</a></div>
+<div class="strip"><span><i></i>{% if let Some(url) = organization_url %}<a href="{{ url }}">{{ organization }}</a>{% else %}{{ organization }}{% endif %}</span><a href="index.html">@{{ handle }}</a></div>
 <div class="mast">
 <div><h1><a href="index.html">{{ name }}</a></h1><p>{{ tagline }}</p></div>
 <figure><img src="rack.svg" alt="Rack server with an extended drive tray"><figcaption>Fig. 01 / Reclaimed compute</figcaption></figure>

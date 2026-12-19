@@ -1,5 +1,6 @@
 name = "Scrapyard"
 organization = "Moist Infrastructure"
+organization_url = "https://getmoist.dev"
 tagline = "Yesterday's New Compute."
 footer = "Retired from service. Still takes instructions."
 bind = "127.0.0.1:8741"

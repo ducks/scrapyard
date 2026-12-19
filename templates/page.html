@@ -36,7 +36,7 @@
 <title>{% if tab=="detail" %}{{ build.name }} / {% else if tab=="public" %}{{ public.name }} / {% endif %}{{ cfg.name }}</title>
 <link rel="stylesheet" href="/static/style.css"><link rel="icon" href="/favicon.ico"></head>
 <body><a class="skip" href="#main">Skip to content</a>
-<header><div class="strip"><span><i></i>{{ cfg.organization }}</span>
+<header><div class="strip"><span><i></i>{% if let Some(url) = cfg.organization_url %}<a href="{{ url }}">{{ cfg.organization }}</a>{% else %}{{ cfg.organization }}{% endif %}</span>
 {% if !username.is_empty() %}{% call form("logout","") %}<span><a href="/connections">@{{ username }} / MCP</a> <button>Sign out</button></span></form>
 {% else if tab=="public" %}<span>Public build</span>{% else %}<span>Account access</span>{% endif %}</div>
 <div class="mast"><div><h1><a href="/">{{ cfg.name }}</a></h1><p>{{ cfg.tagline }}</p></div>

@@ -36,6 +36,7 @@ pub enum Command {
 pub struct Config {
     pub name: String,
     pub organization: String,
+    pub organization_url: Option<String>,
     pub tagline: String,
     pub footer: String,
     pub database: PathBuf,
@@ -49,6 +50,12 @@ pub struct Config {
 }
 impl Config {
     pub fn validate(&self) -> Result<()> {
+        if let Some(link) = &self.organization_url {
+            ensure!(
+                url::Url::parse(link)?.scheme() == "https",
+                "Use HTTPS for the organization link"
+            );
+        }
         let url = url::Url::parse(&self.origin)?;
         ensure!(
             url.origin().ascii_serialization() == self.origin
