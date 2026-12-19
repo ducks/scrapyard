@@ -6,3 +6,4 @@ artifacts
 
 *.publish
 public
+config/export.woff2

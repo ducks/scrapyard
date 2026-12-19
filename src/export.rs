@@ -16,6 +16,7 @@ struct Entry {
 #[derive(Template)]
 #[template(path = "catalogue.html")]
 struct Page<'a> {
+    webfont: bool,
     name: &'a str,
     tagline: &'a str,
     organization: &'a str,
@@ -114,6 +115,7 @@ pub fn catalogue(cfg: &Config, user: &str, out: &Path) -> Result<()> {
         });
     }
     let mut page = Page {
+        webfont: cfg.display_font.is_some(),
         name: &cfg.name,
         tagline: &cfg.tagline,
         organization: &cfg.organization,
@@ -138,10 +140,16 @@ pub fn catalogue(cfg: &Config, user: &str, out: &Path) -> Result<()> {
         page.current = Some(entry);
         fs::write(dir.join(&entry.file), page.render()?)?;
     }
-    let css = include_str!("../static/style.css")
-        .replace(",url(/static/display.woff2) format(\"woff2\")", "")
+    let mut css = include_str!("../static/style.css")
         .replace("url(/static/", "url(")
         .replace("url(/favicon.ico)", "url(mark.svg)");
+    if let Some(path) = &cfg.display_font {
+        let bytes = fs::read(path).context("Read display webfont")?;
+        ensure!(bytes.starts_with(b"wOF2"), "Expected a WOFF2 display font");
+        fs::write(dir.join("display.woff2"), bytes)?;
+    } else {
+        css = css.replace(",url(display.woff2) format(\"woff2\")", "");
+    }
     fs::write(
         dir.join("style.css"),
         css + include_str!("../static/catalogue.css"),

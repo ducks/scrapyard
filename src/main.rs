@@ -3,11 +3,20 @@ use scrapyard::{model::*, store, web};
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args = Options::parse();
-    let mut cfg: Config = toml::from_str(&std::fs::read_to_string(args.config)?)?;
+    let mut cfg: Config = toml::from_str(&std::fs::read_to_string(&args.config)?)?;
     if let Some(db) = args.db {
         cfg.database = db
     }
     if let Command::Export { user, output } = args.command {
+        cfg.display_font = std::env::var_os("SCRAPYARD_EXPORT_FONT")
+            .map(Into::into)
+            .or_else(|| {
+                args.config
+                    .with_file_name("export.woff2")
+                    .try_exists()
+                    .unwrap_or(false)
+                    .then(|| args.config.with_file_name("export.woff2"))
+            });
         cfg.validate()?;
         return scrapyard::export::catalogue(&cfg, &user, &output);
     }

@@ -15,6 +15,13 @@ fn catalogue_is_public_only_and_refreshable() -> anyhow::Result<()> {
     (1,'loose','spare','Memory',NULL,'',NULL);
     INSERT INTO assignments VALUES(1,'unit','id1');")?;
     export::catalogue(&cfg, "one", &out)?;
+    assert!(!out.join("display.woff2").exists());
+    let font = dir.path().join("fixture.woff2");
+    fs::write(&font, b"wOF2-test")?;
+    cfg.display_font = Some(font);
+    export::catalogue(&cfg, "one", &out)?;
+    assert_eq!(fs::read(out.join("display.woff2"))?, b"wOF2-test");
+    assert!(fs::read_to_string(out.join("style.css"))?.contains("url(display.woff2)"));
     let index = fs::read_to_string(out.join("index.html"))?;
     let file = index
         .split("href=\"")

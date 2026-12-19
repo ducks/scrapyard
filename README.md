@@ -88,8 +88,10 @@ labels. It excludes unassigned parts, acquisition records, costs, notes, interna
 IDs, login credentials and live share tokens. Review all free text before publishing.
 
 The self-contained pages use relative URLs. Publish the generated HTML, CSS,
-SVGs, IBM Plex Mono fonts, OFL notice and .nojekyll together. Rosorup is used
-when installed locally. Keep the .scrapyard-export integrity file in the local
+SVGs, IBM Plex Mono fonts, OFL notice and .nojekyll together. To bundle a licensed display webfont,
+set SCRAPYARD_EXPORT_FONT to its WOFF2 path or place a copy named export.woff2
+beside the TOML config. The export includes it as display.woff2. Without that
+file, the stylesheet looks for Rosorup on the visitor’s device. Keep the .scrapyard-export integrity file in the local
 output directory. Use a separate checkout for deployment settings such as CNAME.
 
 A repeat export replaces a previous unmodified catalogue, removing stale pages.

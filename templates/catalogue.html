@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% if let Some(entry) = current %}{{ entry.build.name }} / {% endif %}{{ name }} / @{{ handle }}</title>
-<link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="style.css{% if webfont %}?v=rosorup1{% endif %}"><link rel="icon" href="mark.svg">
 </head>
 <body>
 <a class="skip" href="#main">Skip to catalogue</a>
