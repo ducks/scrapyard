@@ -41,6 +41,17 @@ class Browser:
 
 def scenario():
     a, b = Browser(), Browser()
+    local = origin.replace("127.0.0.1", "localhost")
+    with a.client.open(local + "/register?source=test", timeout=5) as response:
+        assert response.geturl() == origin + "/register?source=test"
+    for host, payload in [("example.org", None), (local.split("//")[1], b"action=login")]:
+        req = urllib.request.Request(origin + "/action", payload, {"Host": host})
+        try:
+            a.client.open(req, timeout=5)
+        except urllib.error.HTTPError as err:
+            assert err.code == 400
+        else:
+            raise AssertionError("invalid host accepted")
     password = "synthetic phrase"
     for user, name in [(a, "alice"), (b, "bob")]:
         user.request("/register")

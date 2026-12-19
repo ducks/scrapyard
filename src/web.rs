@@ -38,13 +38,24 @@ pub fn app(cfg: Config) -> Result<Router> {
         .transpose()?
         .map(axum::body::Bytes::from);
     let authority = cfg.origin.split_once("://").unwrap().1.to_owned();
+    let canonical = cfg.origin.clone();
+    let alias = canonical
+        .strip_prefix("http://127.0.0.1")
+        .map(|port| format!("localhost{port}"));
     Ok(Router::new().route("/",get(view)).route("/register",get(view)).route("/builds",get(view)).route("/builds/{id}",get(view)).route("/inventory",get(view)).route("/acquisitions",get(view)).route("/share/{id}",get(view)).route("/action",post(change))
 .route("/static/{file}",get(asset)).route("/favicon.ico",get(||async{asset(Path("mark.svg".into())).await}))
 .route("/static/display.woff2",get(move||async move{match font{Some(bytes)=>([(header::CONTENT_TYPE,"font/woff2")],bytes).into_response(),None=>StatusCode::NOT_FOUND.into_response()}}))
 .layer(DefaultBodyLimit::max(65536))
 .layer(axum::middleware::from_fn(move|req:axum::extract::Request,next:axum::middleware::Next|{
 let valid=req.headers().get("host").is_some_and(|h|h==authority.as_str());
-async move{if !valid{return StatusCode::BAD_REQUEST.into_response()}
+let redirect = if matches!(*req.method(), axum::http::Method::GET | axum::http::Method::HEAD)
+    && alias.as_ref().is_some_and(|a| req.headers().get("host").is_some_and(|h| h==a.as_str())) {
+    let path = req.uri().path_and_query().map_or("/", |v| v.as_str());
+    Some(Redirect::to(&format!("{canonical}{path}")))
+} else { None };
+async move{
+if let Some(r)=redirect{return r.into_response()}
+if !valid{return StatusCode::BAD_REQUEST.into_response()}
 let mut res=next.run(req).await;
 for (key,val) in [("content-security-policy","default-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"),("cache-control","no-store"),("x-content-type-options","nosniff"),("referrer-policy","same-origin"),("x-robots-tag","noindex")]{res.headers_mut().insert(key,header::HeaderValue::from_static(val));}res}
 })).with_state(Arc::new(cfg)))
