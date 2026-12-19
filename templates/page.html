@@ -33,7 +33,9 @@
 {% endmacro %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% if tab=="detail" %}{{ build.name }} / {% else if tab=="public" %}{{ public.name }} / {% endif %}{{ cfg.name }}</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#101112">
+<title>{% if tab=="/" %}Sign in / {% else if tab=="/register" %}Create account / {% else if tab=="/builds" %}Builds / {% else if tab=="/inventory" %}Inventory / {% else if tab=="/acquisitions" %}Acquisitions / {% else if tab=="/connections" %}Connections / {% else if tab=="detail" %}{{ build.name }} / {% else if tab=="public" %}{{ public.name }} / {% endif %}{{ cfg.name }}</title>
 <link rel="stylesheet" href="/static/style.css"><link rel="icon" href="/favicon.ico"></head>
 <body><a class="skip" href="#main">Skip to content</a>
 <header><div class="strip"><span><i></i>{% if let Some(url) = cfg.organization_url %}<a href="{{ url }}">{{ cfg.organization }}</a>{% else %}{{ cfg.organization }}{% endif %}</span>

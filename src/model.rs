@@ -37,6 +37,8 @@ pub struct Config {
     pub name: String,
     pub organization: String,
     pub organization_url: Option<String>,
+    pub catalogue_url: Option<String>,
+    pub catalogue_image: Option<PathBuf>,
     pub tagline: String,
     pub footer: String,
     pub database: PathBuf,
@@ -50,6 +52,19 @@ pub struct Config {
 }
 impl Config {
     pub fn validate(&self) -> Result<()> {
+        if let Some(base) = &self.catalogue_url {
+            let u = url::Url::parse(base)?;
+            ensure!(
+                u.scheme() == "https"
+                    && u.host().is_some()
+                    && u.username().is_empty()
+                    && u.password().is_none()
+                    && u.query().is_none()
+                    && u.fragment().is_none()
+                    && base.ends_with('/'),
+                "Use an HTTPS catalogue URL ending in / without credentials, query or fragment"
+            );
+        }
         if let Some(link) = &self.organization_url {
             ensure!(
                 url::Url::parse(link)?.scheme() == "https",

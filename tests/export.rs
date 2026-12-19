@@ -5,6 +5,7 @@ fn catalogue_is_public_only_and_refreshable() -> anyhow::Result<()> {
     let dir = tempfile::tempdir()?;
     let mut cfg: Config = toml::from_str(include_str!("../config/scrapyard.toml"))?;
     cfg.database = dir.path().join("accounts.sqlite3");
+    cfg.catalogue_url = Some("https://example.org/gear/".into());
     let out = dir.path().join("site");
     store::init(&cfg)?;
     let db = store::open(&cfg)?;
@@ -30,6 +31,18 @@ fn catalogue_is_public_only_and_refreshable() -> anyhow::Result<()> {
         .unwrap();
     let detail = fs::read_to_string(out.join(file))?;
     assert!(detail.contains("Example board"));
+    assert!(index.contains(r#"rel="canonical" href="https://example.org/gear/""#));
+    assert!(detail.contains(&format!(
+        r#"property="og:url" content="https://example.org/gear/{file}""#
+    )));
+    for html in [&index, &detail] {
+        assert!(
+            html.contains(r#"property="og:image" content="https://example.org/gear/preview.png""#)
+        );
+        assert!(html.contains(r#"name="twitter:card" content="summary_large_image""#));
+        assert!(html.contains(r#"name="description""#));
+    }
+    assert!(out.join("preview.png").exists());
     for private in [
         "private",
         "personal",

@@ -98,3 +98,10 @@ A repeat export replaces a previous unmodified catalogue, removing stale pages.
 It refuses unrelated files and edited output. Changes to the live database,
 including revoking a link, require a new export and redeployment to update the
 published site. Previously published files can remain in repository history.
+
+Catalogue metadata uses catalogue_url as the public HTTPS base, including its
+trailing slash and any path prefix. Set catalogue_image to a 1200 × 630 PNG
+path relative to the working directory. The supplied preview was rendered
+from templates/preview.html at that viewport with the licensed webfont.
+Update the image when changing the brand or domain. Omit both options for
+a local-only export. Publish preview.png with the other static assets.

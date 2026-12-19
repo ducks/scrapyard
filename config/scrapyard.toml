@@ -1,4 +1,6 @@
 name = "Scrapyard"
+catalogue_url = "https://scrapyard.getmoist.dev/"
+catalogue_image = "config/preview.png"
 organization = "Moist Infrastructure"
 organization_url = "https://getmoist.dev"
 tagline = "Yesterday's New Compute."

@@ -17,6 +17,10 @@ struct Entry {
 #[template(path = "catalogue.html")]
 struct Page<'a> {
     webfont: bool,
+    title: String,
+    description: String,
+    canonical: Option<String>,
+    image: Option<String>,
     name: &'a str,
     tagline: &'a str,
     organization: &'a str,
@@ -26,6 +30,66 @@ struct Page<'a> {
     entries: &'a [Entry],
     current: Option<&'a Entry>,
     units: usize,
+}
+
+fn summary(build: &PublicBuild) -> String {
+    let mut text = format!(
+        "{} · {} {}. ",
+        build.stage,
+        build.parts.len(),
+        if build.parts.len() == 1 {
+            "part"
+        } else {
+            "parts"
+        }
+    );
+    let mut labels = Vec::new();
+    for kind in ["Motherboard", "CPU", "GPU", "Switch", "Memory"] {
+        if let Some((_, label)) = build.parts.iter().find(|(category, _)| category == kind) {
+            let qty = build
+                .parts
+                .iter()
+                .filter(|(category, model)| category == kind && model == label)
+                .count();
+            let part = if qty > 1 {
+                format!("{qty} × {label}")
+            } else {
+                label.clone()
+            };
+            if labels.join(", ").chars().count() + part.chars().count() <= 85 {
+                labels.push(part);
+            }
+        }
+    }
+    let description = build
+        .description
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let condensed = !labels.is_empty() && description.chars().count() + text.chars().count() > 160;
+    if condensed {
+        text.push_str(&labels.join(", "));
+        text.push_str(". ");
+    }
+    for sentence in description.split_inclusive(". ") {
+        if text.chars().count() + sentence.chars().count() > 160 {
+            break;
+        }
+        text.push_str(sentence);
+        if condensed {
+            break;
+        }
+    }
+    if text.trim_end().chars().count() < 40 {
+        for (category, model) in &build.parts {
+            let part = format!("{category} / {model}. ");
+            if text.chars().count() + part.chars().count() > 160 {
+                break;
+            }
+            text.push_str(&part);
+        }
+    }
+    text.trim().to_owned()
 }
 
 const MARKER: &str = ".scrapyard-export";
@@ -115,7 +179,22 @@ pub fn catalogue(cfg: &Config, user: &str, out: &Path) -> Result<()> {
             build,
         });
     }
+    let units = entries.iter().map(|e| e.build.parts.len()).sum();
     let mut page = Page {
+        title: format!("{} — Reclaimed Hardware Catalogue", cfg.name),
+        description: format!(
+            "{} Explore {} builds and {} reclaimed parts from @{}, with hardware lists and assembly status for each machine.",
+            cfg.tagline,
+            entries.len(),
+            units,
+            handle
+        ),
+        canonical: cfg.catalogue_url.clone(),
+        image: cfg
+            .catalogue_url
+            .as_ref()
+            .filter(|_| cfg.catalogue_image.is_some())
+            .map(|base| format!("{base}preview.png")),
         webfont: cfg.display_font.is_some(),
         name: &cfg.name,
         tagline: &cfg.tagline,
@@ -125,7 +204,7 @@ pub fn catalogue(cfg: &Config, user: &str, out: &Path) -> Result<()> {
         handle: &handle,
         entries: &entries,
         current: None,
-        units: entries.iter().map(|e| e.build.parts.len()).sum(),
+        units,
     };
     let parent = out.parent().context("Choose an output directory")?;
     let parent = if parent.as_os_str().is_empty() {
@@ -140,7 +219,23 @@ pub fn catalogue(cfg: &Config, user: &str, out: &Path) -> Result<()> {
     fs::write(dir.join("index.html"), page.render()?)?;
     for entry in &entries {
         page.current = Some(entry);
+        page.title = format!("{} — {} | {}", entry.build.name, cfg.name, cfg.organization);
+        page.description = summary(&entry.build);
+        page.canonical = cfg
+            .catalogue_url
+            .as_ref()
+            .map(|base| format!("{base}{}", entry.file));
         fs::write(dir.join(&entry.file), page.render()?)?;
+    }
+    if let Some(path) = &cfg.catalogue_image {
+        let png = fs::read(path).context("Read catalogue preview")?;
+        ensure!(
+            png.starts_with(b"\x89PNG\r\n\x1a\n")
+                && png.get(16..20) == Some(1200_u32.to_be_bytes().as_slice())
+                && png.get(20..24) == Some(630_u32.to_be_bytes().as_slice()),
+            "Expected a 1200 by 630 PNG preview"
+        );
+        fs::write(dir.join("preview.png"), png)?;
     }
     let mut css = include_str!("../static/style.css")
         .replace("url(/static/", "url(")
