@@ -1,0 +1,107 @@
+schema_version = 1
+revision = 1
+unresolved = ["Rosorup public embedding and redistribution rights", "Visual approval"]
+
+[project]
+id = "scrapyard"
+name = "Scrapyard"
+descriptor = "Reclaimed compute"
+audience = "Builders and operators working with surplus hardware"
+purpose = "Compare acquisition costs and put idle parts back to work"
+brief = "identity.md"
+
+[direction]
+name = "Equipment catalogue"
+idea = "Give retired machines the precision of a new equipment catalogue."
+philosophy = "Keep the evidence beside the asking price."
+emotion = "Dry, exact and quietly optimistic"
+graphic = "Identification plate, numbered index and rules"
+illustration = "Axonometric rack server with removable drive trays"
+photography = "Not required"
+exclusions = ["Rust", "Distress", "Recycling symbols", "Mascots", "Neon", "Gradients"]
+
+[colors]
+surface = "#101112"
+ink = "#F3F0E6"
+accent = "#FF6929"
+muted = "#B5B7B5"
+secondary = "#242628"
+
+[[fonts]]
+id = "rosorup"
+role = "display"
+family = "Rosorup"
+kind = "system"
+license = "Private local preview only, rights unverified"
+license_ref = "Rosorup-Nordic-Typeface.zip, no license enclosed"
+web_embedding = "unknown"
+redistribution = "unknown"
+weight = 400
+style = "normal"
+tracking = 0.0
+axes = {}
+features = {}
+
+[[fonts]]
+id = "plex-400"
+role = "body"
+family = "IBM Plex Mono"
+kind = "local"
+path = "fonts/ibm-plex-mono-latin-400.woff2"
+license = "SIL Open Font License 1.1, IBM Corp."
+license_ref = "fonts/OFL.txt"
+web_embedding = "permitted"
+redistribution = "permitted"
+weight = 400
+style = "normal"
+tracking = 0.0
+axes = {}
+features = {}
+
+[[fonts]]
+id = "plex-600"
+role = "support"
+family = "IBM Plex Mono"
+kind = "local"
+path = "fonts/ibm-plex-mono-latin-600.woff2"
+license = "SIL Open Font License 1.1, IBM Corp."
+license_ref = "fonts/OFL.txt"
+web_embedding = "permitted"
+redistribution = "permitted"
+weight = 600
+style = "normal"
+tracking = 0.0
+axes = {}
+features = {}
+
+[language]
+tagline = "Yesterday's New Compute."
+samples = ["Retired from service. Still takes instructions.", "Unknown", "Capture listing"]
+
+[[assets]]
+id = "rack"
+kind = "illustration"
+path = "rack.svg"
+alt = "Open rack server with drive bays and two heat sinks"
+status = "draft"
+provenance = "Original vector drawing for Scrapyard"
+license = "Project MIT"
+public_use = "permitted"
+inputs = ["direction","colors"]
+
+[[applications]]
+id = "workbench"
+name = "Local hardware workbench"
+requirements = ["Desktop and mobile", "Local assets", "Keyboard controls", "Readable unknowns"]
+assets = ["rack"]
+
+[approval]
+status = "draft"
+revision = 1
+by = ""
+note = "Type pairing and creative brief supplied by the user. Execution awaits review."
+
+[naming]
+status = "not-checked"
+note = "Existing project name"
+sources = []

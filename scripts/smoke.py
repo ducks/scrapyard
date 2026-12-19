@@ -1,37 +1,217 @@
-"""Black-box acceptance workflow. Uses only an isolated temporary SQLite database."""
+"""Exercise real HTTP sessions against an isolated accounts file."""
+import http.cookiejar
 import json
+import os
 from pathlib import Path
+import re
+import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
-ROOT = Path(__file__).resolve().parents[1]
-binary = Path(sys.argv[1]).resolve()
-with tempfile.TemporaryDirectory(prefix="scrapyard-smoke-") as temp:
-    db = Path(temp) / "yard.sqlite3"
-    def run(*args, ok=True, input=None):
-        result = subprocess.run([binary, "--config", ROOT / "config/scrapyard.toml", "--db", db, *args], capture_output=True, text=True, input=input)
-        assert (result.returncode == 0) == ok, result.stderr
-        return result.stdout
-    run("init")
-    run("import", str(ROOT / "data/demo.json"))
-    run("import", str(ROOT / "data/demo.json"))
-    plan = json.loads(run("build", "plan", "--budget", "400", "--workload", "ci", "--save"))
-    assert plan["candidates"][0]["acquisition"]["minor"] == 20000
-    assert plan["candidates"][0]["requirements_met"]
-    builds = json.loads(run("build", "list"))
-    assert json.loads(run("build", "validate", builds[0]["id"]))
-    run("offer", "record", "prospect-cpu-6", "45", "--response", "Pending")
-    run("prospects", "transition", "prospect-cpu-6", "watching")
-    run("prospects", "transition", "prospect-cpu-6", "installed", ok=False)
-    for fmt in ["json", "yaml", "csv"]:
-        export = Path(temp) / ("backup." + fmt)
-        run("export", "--format", fmt, "--output", str(export))
-        restored = Path(temp) / (fmt + ".sqlite3")
-        subprocess.run([binary, "--config", ROOT / "config/scrapyard.toml", "--db", restored, "import", export], check=True, capture_output=True)
-        actual = subprocess.check_output([binary, "--config", ROOT / "config/scrapyard.toml", "--db", restored, "export"], text=True)
-        assert json.loads(actual) == json.loads(run("export"))
-        run("export", "--format", fmt, "--output", str(export), ok=False)
-    output = run("mcp", input=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}) + "\n")
-    assert len(json.loads(output)["result"]["tools"]) == 5
-    run("listing", "add", "file:///etc/passwd", ok=False)
-print("PASS: CLI acquisition, planning, procurement, restart, backups and MCP")
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+class Browser:
+    def __init__(self):
+        self.client = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.csrf = ""
+
+    def request(self, path, status=200, **fields):
+        payload = urllib.parse.urlencode(dict(csrf=self.csrf, **fields)).encode() if fields else None
+        req = urllib.request.Request(origin + path, payload, {"Origin": origin})
+        try:
+            res = self.client.open(req, timeout=10)
+        except urllib.error.HTTPError as err:
+            res = err
+        body = res.read().decode()
+        assert res.status == status, (path, res.status, body[:250])
+        if match := re.search('name="csrf" value="([a-f0-9]+)"', body):
+            self.csrf = match[1]
+        self.url = res.geturl()
+        return body
+
+    def post(self, action, status=200, **fields):
+        return self.request("/action", status, action=action, **fields)
+
+
+def mcp_flow(a, b):
+    def token(user):
+        assert "Generate token" in user.request("/connections")
+        return re.search(r'value="(sy_[0-9a-f]{64})"', user.post("issue_token"))[1]
+
+    def rpc(secret, method, params, status=200):
+        headers = {"Accept": "application/json, text/event-stream",
+                   "Content-Type": "application/json", "Authorization": "Bearer " + secret}
+        data = json.dumps(dict(jsonrpc="2.0", id=1, method=method, params=params)).encode()
+        req = urllib.request.Request(origin + "/mcp", data, headers)
+        try:
+            result = a.client.open(req, timeout=8)
+        except urllib.error.HTTPError as exc:
+            result = exc
+        body = result.read()
+        assert result.status == status, (result.status, body[:300])
+        if status == 200:
+            response = json.loads(body)
+            assert "result" in response, response
+            return response["result"]
+
+    def call(secret, args=None, fail=False):
+        response = rpc(secret, "tools/call", {
+            "name": "list_inventory" if args is None else "create_build",
+            "arguments": args or {}})
+        assert response.get("isError", False) == fail, response
+        if not fail:
+            return json.loads(response["content"][0]["text"])
+
+    alice, bob = token(a), token(b)
+    assert alice not in a.request("/connections")
+    rpc("", "tools/list", {}, 401)
+    info = rpc(alice, "initialize", dict(protocolVersion="2025-06-18", capabilities={},
+                                  clientInfo=dict(name="fixture", version="1")))
+    assert "tools" in info["capabilities"], info
+    assert {t["name"] for t in rpc(alice, "tools/list", {})["tools"]} == {"list_inventory", "create_build"}
+    a.post("add_item", category="GPU", model="Spare", note="confidential")
+    inventory = call(alice)
+    assert "confidential" not in str(inventory)
+    spare = inventory["items"][0]["id"]
+    assert not call(bob)["items"]
+    draft = dict(name="Studio", existing_ids=[spare], bundle=dict(name="Lot", cost="145.50"),
+                 parts=[dict(category="Memory", model="Example", quantity=2)])
+    call(bob, draft, True)
+    assert not call(bob)["items"]
+    assert not call(alice, dict(draft, dry_run=True))["created"]
+    bad = dict(draft, parts=draft["parts"] + [dict(category="CPU", model="Test", cost="1")])
+    call(alice, bad, True)
+    assert call(alice) == inventory
+    assert db.execute("SELECT count(*) FROM acquisitions").fetchone()[0] == 0
+    result = call(alice, draft)
+    assert result["created"] and result["units"] == 3
+    assert "Studio" in a.request(result["url"].removeprefix(origin))
+    call(alice, draft, True)
+    assert db.execute("SELECT cost FROM acquisitions").fetchall() == [(14550,)]
+    assert len(call(alice)["items"]) == 3
+    a.post("revoke_token")
+    rpc(alice, "tools/list", {}, 401)
+    assert not call(bob)["items"]
+
+
+def scenario():
+    a, b = Browser(), Browser()
+    local = origin.replace("127.0.0.1", "localhost")
+    with a.client.open(local + "/register?source=test", timeout=5) as response:
+        assert response.geturl() == origin + "/register?source=test"
+    for host, payload in [("example.org", None), (local.split("//")[1], b"action=login")]:
+        req = urllib.request.Request(origin + "/action", payload, {"Host": host})
+        try:
+            a.client.open(req, timeout=5)
+        except urllib.error.HTTPError as err:
+            assert err.code == 400
+        else:
+            raise AssertionError("invalid host accepted")
+    password = "synthetic phrase"
+    for user, name in [(a, "alice"), (b, "bob")]:
+        user.request("/register")
+        user.post("register", username=name, password=password)
+    def key(table):
+        return db.execute(f"SELECT id FROM {table} ORDER BY rowid DESC").fetchone()[0]
+    assert password not in db.execute("SELECT password_hash FROM users").fetchone()[0]
+    spare = dict(category="Motherboard", model="Example X99", note="internal only")
+    a.post("add_item", cost="1.234", status=422, **spare)
+    a.post("add_item", cost="19.5", **spare)
+    part = key("items")
+    assert "19.50" in a.request("/inventory")
+    a.post("add_bundle", name="Local pickup", cost="140")
+    lot = key("acquisitions")
+    a.post("edit_bundle", id=lot, name="Bulk", cost="140.00")
+    a.post("add_item", acquisition=lot, cost="140", status=422, **spare)
+    a.post("add_item", acquisition=lot, **spare)
+    other = key("items")
+    a.post("delete_bundle", id=lot, status=422)
+    a.post("add_build", name="First", stage="Planning")
+    build = key("builds")
+    assert a.url.endswith("/builds/" + build)
+    a.post("edit_build", id=build, name="Bench", stage="Testing", description="<script>")
+    assert db.execute("SELECT share FROM builds").fetchone()[0] is None
+    a.post("assign", id=build, item=part)
+    page = a.post("assign", id=build, item=other)
+    assert "1 of 2" in page and "19.50" in page
+    a.post("delete_item", id=part, status=422)
+    a.post("add_build", name="Second", stage="Planning")
+    a.post("assign", id=key("builds"), item=part, status=422)
+    assert "Example X99" not in b.request("/inventory")
+    b.request("/builds/" + build, 404)
+    b.post("delete_build", 422, id=build)
+    b.post("edit_item", 422, id=part, **spare)
+    b.post("add_item", 422, acquisition=lot, **spare)
+    b.post("add_build", name="Bob", stage="Planning")
+    b.post("assign", 422, id=key("builds"), item=part)
+    old, a.csrf = a.csrf, b.csrf
+    a.post("share", 403, id=build)
+    a.csrf = old
+    link = re.search('href="(/share/[^"]+)"', a.post("share", id=build))[1]
+    anon = Browser()
+    public = anon.request(link)
+    assert "Bench" in public and public.count("Example X99") == 2
+    for forbidden in ("<script>", "internal only", "Bulk", "19.50", "140.00", part, a.csrf, "<form"):
+        assert forbidden not in public
+    a.post("unshare", id=build)
+    anon.request(link, 404)
+    a.post("detach", id=build, item=part)
+    a.post("delete_build", id=build)
+    assert "0.00" in a.post("edit_item", id=part, cost="0", **spare)
+    for item in (part, other):
+        a.post("delete_item", id=item)
+    a.post("delete_bundle", id=lot)
+    a.post("logout")
+    assert "Sign in" in a.request("/inventory")
+    a.post("login", 422, username="alice", password="not the right password")
+    assert "Second" in a.post("login", username="alice", password=password)
+    mcp_flow(a,b)
+    assert not db.execute("PRAGMA foreign_key_check").fetchall()
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        bind = f"127.0.0.1:{sock.getsockname()[1]}"
+    origin = "http://" + bind
+    path = Path(tmp) / "accounts.sqlite3"
+    args = [sys.argv[1], "--db", path]
+    env = {k: v for k,v in os.environ.items() if not k.startswith("SCRAPYARD_")}
+    with sqlite3.connect(Path(tmp) / "legacy.sqlite3") as old:
+        old.execute("PRAGMA user_version=1")
+    assert subprocess.run([args[0], "--db", Path(tmp) / "legacy.sqlite3", "check"],
+                          env=env, capture_output=True).returncode != 0
+    for closed in (False, True):
+        config = Path(tmp) / "test.toml"
+        settings = Path("config/scrapyard.toml").read_text()
+        config.write_text(settings.replace("registration = true", "registration = false") if closed else settings)
+        proc = subprocess.Popen([*args, "--config", config, "serve", "--bind", bind, "--origin", origin], env=env)
+        try:
+            for _ in range(100):
+                if proc.poll() is not None:
+                    raise RuntimeError("startup failed")
+                try:
+                    Browser().request("/")
+                    break
+                except urllib.error.URLError:
+                    time.sleep(.05)
+            if closed:
+                c = Browser()
+                assert "Create account" not in c.request("/")
+                c.post("register", 422, username="new", password="synthetic phrase")
+                c.post("login", username="alice", password="synthetic phrase")
+            else:
+                with sqlite3.connect(path) as db:
+                    scenario()
+                db.close()
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
+print("Account and build workflow passed")

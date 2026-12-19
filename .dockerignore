@@ -3,3 +3,7 @@ target
 dist
 artifacts
 *.sqlite3*
+
+*.publish
+public
+config/export.woff2

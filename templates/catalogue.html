@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<meta name="description" content="{{ description }}">
+<meta name="author" content="@{{ handle }}">
+<meta name="theme-color" content="#101112">
+<meta name="color-scheme" content="dark">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{ name }}">
+<meta property="og:title" content="{{ title }}">
+<meta property="og:description" content="{{ description }}">
+<meta name="twitter:title" content="{{ title }}">
+<meta name="twitter:description" content="{{ description }}">
+{% if let Some(url) = canonical %}
+<link rel="canonical" href="{{ url }}">
+<meta property="og:url" content="{{ url }}">
+{% endif %}
+{% if let Some(url) = image %}
+<meta property="og:image" content="{{ url }}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{ name }} hardware catalogue by {{ organization }} with a rack server illustration">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{{ url }}">
+<meta name="twitter:image:alt" content="{{ name }} hardware catalogue by {{ organization }} with a rack server illustration">
+{% else %}
+<meta name="twitter:card" content="summary">
+{% endif %}
+<link rel="stylesheet" href="style.css{% if webfont %}?v=rosorup1{% endif %}"><link rel="icon" href="mark.svg">
+</head>
+<body>
+<a class="skip" href="#main">Skip to catalogue</a>
+<header>
+<div class="strip"><span><i></i>{% if let Some(url) = organization_url %}<a href="{{ url }}">{{ organization }}</a>{% else %}{{ organization }}{% endif %}</span><a href="index.html">@{{ handle }}</a></div>
+<div class="mast">
+<div><h1><a href="index.html">{{ name }}</a></h1><p>{{ tagline }}</p></div>
+<figure><img src="rack.svg" alt="Rack server with an extended drive tray"><figcaption>Fig. 01 / Reclaimed compute</figcaption></figure>
+</div>
+</header>
+<main id="main">
+{% if let Some(entry) = current %}
+<section>
+<div class="section-head"><a href="index.html">← All builds</a><span>{{ entry.build.stage }} / {{ entry.build.parts.len() }} parts</span></div>
+<h2>{{ entry.build.name }}</h2>
+<p>{{ entry.build.description }}</p>
+{% for (category,model) in entry.build.parts %}
+<article class="part"><strong>{{ loop.index }}</strong><small>{{ category }}</small><h3>{{ model }}</h3></article>
+{% else %}<p>No parts assigned.</p>{% endfor %}
+</section>
+{% else %}
+<section>
+<div class="section-head"><h2>Hardware catalogue</h2><span>{{ entries.len() }} builds / {{ units }} parts</span></div>
+{% for entry in entries %}
+<a class="row machine" href="{{ entry.file }}"><strong>0{{ loop.index }}</strong>
+<div><small>{{ entry.build.stage }} / {{ entry.build.parts.len() }} parts</small><h3>{{ entry.build.name }}</h3></div>
+<span aria-hidden="true">↗</span></a>
+{% else %}<p>No public builds.</p>{% endfor %}
+</section>
+{% endif %}
+</main>
+<footer>{{ footer }} <b> / {{ name }}</b></footer>
+</body></html>

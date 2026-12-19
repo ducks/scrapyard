@@ -1,0 +1,111 @@
+{% macro form(action,key) %}
+<form method="post" action="/action">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="action" value="{{ action }}">
+<input type="hidden" name="id" value="{{ key }}">
+{% endmacro %}
+{% macro delete(action,key,label) %}
+<details class="danger"><summary>Delete {{ label }}</summary>
+{% call form(action,key) %}<p>This cannot be undone.</p><button>Confirm deletion</button></form></details>
+{% endmacro %}
+{% macro build_form(action,b,label) %}
+{% call form(action,b.id) %}
+<label>Build name<input required name="name" maxlength="100" value="{{ b.name }}" placeholder="Machine name"></label>
+<label>Stage<select name="stage">{% for stage in stages %}<option{% if b.stage.as_str() == *stage %} selected{% endif %}>{{ stage }}</option>{% endfor %}</select></label>
+<label>Public description<textarea name="description" maxlength="2000" placeholder="What will this machine do?">{{ b.description }}</textarea></label>
+<button>{{ label }}</button></form>
+{% endmacro %}
+{% macro price_notes(row) %}
+<label>Price paid / {{ cfg.currency }}<input name="cost" inputmode="decimal" value="{{ row.cost }}" placeholder="Unknown"></label>
+<label>Private notes<textarea name="note" maxlength="8000" placeholder="Source, condition, test results">{{ row.note }}</textarea></label>
+{% endmacro %}
+{% macro part(action,row,label) %}
+{% call form(action,row.id) %}
+<label>Model<input required name="model" maxlength="160" value="{{ row.model }}" placeholder="Manufacturer and model"></label>
+<label>Category<select name="category">{% for c in cfg.categories %}<option{% if row.category.as_str()==c.as_str() %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+<label>Acquisition<select name="acquisition"><option value="">Standalone</option>{% for a in data.bundles %}<option value="{{ a.id }}"{% if row.acquisition==a.id %} selected{% endif %}>{{ a.name }}</option>{% endfor %}</select></label>
+<small>For a bundle, leave the unit price blank.</small>
+{% call price_notes(row) %}<button>{{ label }}</button></form>
+{% endmacro %}
+{% macro bundle(action,row,label) %}
+{% call form(action,row.id) %}<label>Acquisition name<input required name="name" maxlength="100" value="{{ row.name }}" placeholder="Lot or pickup name"></label>
+{% call price_notes(row) %}<button>{{ label }}</button></form>
+{% endmacro %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#101112">
+<title>{% if tab=="/" %}Sign in / {% else if tab=="/register" %}Create account / {% else if tab=="/builds" %}Builds / {% else if tab=="/inventory" %}Inventory / {% else if tab=="/acquisitions" %}Acquisitions / {% else if tab=="/connections" %}Connections / {% else if tab=="detail" %}{{ build.name }} / {% else if tab=="public" %}{{ public.name }} / {% endif %}{{ cfg.name }}</title>
+<link rel="stylesheet" href="/static/style.css"><link rel="icon" href="/favicon.ico"></head>
+<body><a class="skip" href="#main">Skip to content</a>
+<header><div class="strip"><span><i></i>{% if let Some(url) = cfg.organization_url %}<a href="{{ url }}">{{ cfg.organization }}</a>{% else %}{{ cfg.organization }}{% endif %}</span>
+{% if !username.is_empty() %}{% call form("logout","") %}<span><a href="/connections">@{{ username }} / MCP</a> <button>Sign out</button></span></form>
+{% else if tab=="public" %}<span>Public build</span>{% else %}<span>Account access</span>{% endif %}</div>
+<div class="mast"><div><h1><a href="/">{{ cfg.name }}</a></h1><p>{{ cfg.tagline }}</p></div>
+<figure><img src="/static/rack.svg" alt="Rack server with an extended drive tray"><figcaption>Fig. 01 / Reclaimed compute</figcaption></figure></div>
+{% if !username.is_empty() %}
+<nav><a href="/builds"{% if tab=="/builds"||tab=="detail" %} aria-current="page"{% endif %}><b>01</b> Builds <em>{{ data.builds.len() + (tab=="detail") as usize }}</em></a>
+<a href="/inventory"{% if tab=="/inventory" %} aria-current="page"{% endif %}><b>02</b> Inventory <em>{{ data.items.len() }}</em></a>
+<a href="/acquisitions"{% if tab=="/acquisitions" %} aria-current="page"{% endif %}><b>03</b> Acquisitions <em>{{ data.bundles.len() }}</em></a></nav>{% endif %}
+</header>
+<main id="main">
+{% if tab=="public" %}
+<section><div class="section-head"><h2>{{ public.name }}</h2><span>@{{ public.handle }} / {{ public.stage }}</span></div>
+<p>{{ public.description }}</p>{% for (category,model) in public.parts %}<article><small>{{ category }}</small><h3>{{ model }}</h3></article>{% else %}<p>No parts assigned.</p>{% endfor %}</section>
+{% else if username.is_empty() %}
+<section><div><strong>01 / Secondhand hardware</strong><h2 class="lead">Build from<br>what you have.</h2>
+<p>Log a pickup, track each part and share the finished build.</p></div>
+<aside>{% if tab=="/register" %}<h3>Create account</h3>{% call form("register","") %}{% else %}<h3>Sign in</h3>{% call form("login","") %}{% endif %}
+<label>Username<input name="username" required autocomplete="username" minlength="3" maxlength="32"></label>
+<label>Password<input name="password" type="password" autocomplete="{% if tab=="/register" %}new{% else %}current{% endif %}-password" minlength="12" required></label>
+{% if tab=="/register" %}<small>Use at least 12 characters.</small><button>Create account</button><a href="/">Back to sign in</a>
+{% else %}<button>Sign in</button>{% if cfg.registration %}<a href="/register">Create account ↗</a>{% endif %}{% endif %}</form></aside></section>
+{% else if tab=="/connections" %}
+<section><div><strong>Account / {{ username }}</strong><h2 class="lead">Connect MCP</h2>
+<p>Let an assistant list build names and inventory labels, assign spare parts and create private builds with acquisitions. It cannot publish, delete or read private notes.</p>
+<label>Streamable HTTP endpoint<input readonly value="{{ cfg.origin }}/mcp"></label>
+<p>Use bearer authentication. For Codex, set SCRAPYARD_TOKEN in the environment before launch and run</p>
+<code>codex mcp add scrapyard --url {{ cfg.origin }}/mcp --bearer-token-env-var SCRAPYARD_TOKEN</code></div>
+<aside><h3>Personal access token</h3>
+{% if connected %}<p>Active. Revoking access disconnects all clients using this token.</p>
+{% call form("revoke_token","") %}<button>Revoke token</button></form>
+{% else %}<p>Disconnected. Keep this token private. It stays valid until revoked.</p>
+{% call form("issue_token","") %}<button>Generate token</button></form>{% endif %}</aside></section>
+{% else if tab=="/builds" %}
+<section><div><div class="section-head"><h2>Builds</h2><span>01 / Machines</span></div>
+{% for b in data.builds %}<a class="row" href="/builds/{{ b.id }}"><small>{{ b.stage }} / {% if b.share.is_empty() %}Private{% else %}Shared{% endif %}</small><h3>{{ b.name }} ↗</h3>{{ b.count }} parts</a>
+{% else %}<article><h3>No builds yet.</h3>Name your first machine, then assign parts from <a href="/inventory">inventory</a>.</article>{% endfor %}</div>
+<aside><h3>New build</h3>{% call build_form("add_build",build,"Create private build") %}</aside></section>
+{% else if tab=="/inventory" %}
+<section><div><div class="section-head"><h2>Inventory</h2><span>02 / Physical units</span></div>
+{% for i in data.items %}<article><small>{{ i.category }} / #{{ i.id.get(..6).unwrap_or("") }}</small><h3>{{ i.model }}</h3>
+{% if i.build.is_empty() %}Available{% else %}<a href="/builds/{{ i.build }}">{{ i.machine }}</a>{% endif %} · {% if !i.bundle.is_empty() %}Bundle / {{ i.bundle }}{% else if i.cost.is_empty() %}Price unknown{% else %}{{ cfg.currency }} {{ i.cost }}{% endif %}
+<details><summary>Inspect &amp; edit</summary>{% call part("edit_item",i,"Save changes") %}{% if i.build.is_empty() %}{% call delete("delete_item",i.id,"part") %}{% endif %}</details></article>
+{% else %}<article>No hardware logged. Buying a lot? Record its price once in <a href="/acquisitions">acquisitions</a>.</article>{% endfor %}</div>
+<aside><h3>Add one part</h3>{% call part("add_item",blank,"Add to inventory") %}</aside></section>
+{% else if tab=="/acquisitions" %}
+<section><div><div class="section-head"><h2>Acquisitions</h2><span>03 / Bundles</span></div>
+{% for a in data.bundles %}<article><small>{{ a.count }} parts</small><h3>{{ a.name }}</h3>
+{% if a.cost.is_empty() %}Price unknown{% else %}{{ cfg.currency }} {{ a.cost }}{% endif %}
+{% for i in data.items %}{% if i.acquisition==a.id %}<p>{{ i.category }} / {{ i.model }}</p>{% endif %}{% endfor %}
+<details><summary>Inspect &amp; edit</summary>{% call bundle("edit_bundle",a,"Save changes") %}{% if a.count==0 %}{% call delete("delete_bundle",a.id,"acquisition") %}{% endif %}</details></article>
+{% else %}<article>Record a bundle price here. Select that acquisition when adding each part in <a href="/inventory">inventory</a>.</article>{% endfor %}</div>
+<aside><h3>New acquisition</h3>{% call bundle("add_bundle",purchase,"Record bundle") %}</aside></section>
+{% else %}
+<section><div><div class="section-head"><h2>{{ build.name }}</h2><span>{{ build.stage }} / {{ build.count }} parts</span></div>
+<p>{{ build.description }}</p>
+{% for i in data.items %}{% if i.build==build.id %}<article><small>{{ i.category }} / #{{ i.id.get(..6).unwrap_or("") }}</small><h3>{{ i.model }}</h3>
+{% if !i.bundle.is_empty() %}Bundle / {{ i.bundle }}{% else if i.cost.is_empty() %}Price unknown{% else %}{{ cfg.currency }} {{ i.cost }}{% endif %}
+{% call form("detach",build.id) %}<input type="hidden" name="item" value="{{ i.id }}"><button class="quiet">Detach</button></form></article>{% endif %}{% endfor %}
+{% if build.count>0 %}<p>Individual prices / {{ priced }} of {{ build.count }} parts · <strong>{% if priced==0 %}Unknown{% else %}{{ cfg.currency }} {{ subtotal }}{% endif %}</strong></p><small>Excludes bundle totals and unknown prices.</small>{% endif %}
+<article>{% if data.has_spares() %}{% call form("assign",build.id) %}<label>Available inventory<select name="item" required><option value="">Choose a part</option>{% for i in data.items %}{% if i.build.is_empty() %}<option value="{{ i.id }}">{{ i.model }} / #{{ i.id.get(..6).unwrap_or("") }}</option>{% endif %}{% endfor %}</select></label>
+<button>Assign part</button><a href="/inventory">Add hardware ↗</a></form>{% else %}<h3>No spare parts available.</h3><a href="/inventory">Add hardware to inventory ↗</a>{% endif %}</article></div>
+<aside><h3>{% if build.share.is_empty() %}Private build{% else %}Shared build{% endif %}</h3>
+<p>Anyone with the link can see your handle, build name, stage, description and current part labels. Prices and notes stay private.</p>
+{% if build.share.is_empty() %}{% call form("share",build.id) %}<button>Create share link</button></form>
+{% else %}<a href="/share/{{ build.share }}">Open shared page ↗</a>
+{% call form("unshare",build.id) %}<label>Share link<input readonly value="{{ cfg.origin }}/share/{{ build.share }}"></label><button>Revoke link</button></form>{% endif %}
+<details><summary>Edit build</summary>{% call build_form("edit_build",build,"Save changes") %}</details>
+<small>Deleting a build keeps its hardware in inventory.</small>{% call delete("delete_build",build.id,"build") %}</aside></section>
+{% endif %}
+</main><footer>{{ cfg.footer }} <b> / {{ cfg.name }}</b></footer></body></html>

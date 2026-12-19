@@ -6,3 +6,7 @@
 *.sqlite3-wal
 __pycache__/
 .env
+
+*.publish/
+/public/
+/config/export.woff2
