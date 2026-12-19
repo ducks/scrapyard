@@ -74,3 +74,25 @@ Specify the actual models and explicitly request creation when ready.
 
 Tokens allow these two tools only. Neither returns private notes, prices or share links.
 Keep the database and tokens private. Use HTTPS outside loopback.
+
+## Static catalogue
+
+From the repository root, replace USERNAME with the account to publish.
+
+    cargo run --locked -- export --user USERNAME --output ./public
+
+Open public/index.html to review the result. The command reads an existing SQLite
+database in one read-only transaction. It exports all builds with active share
+links for that account, including their descriptions, stages and assigned part
+labels. It excludes unassigned parts, acquisition records, costs, notes, internal
+IDs, login credentials and live share tokens. Review all free text before publishing.
+
+The self-contained pages use relative URLs. Publish the generated HTML, CSS,
+SVGs, IBM Plex Mono fonts, OFL notice and .nojekyll together. Rosorup is used
+when installed locally. Keep the .scrapyard-export integrity file in the local
+output directory. Use a separate checkout for deployment settings such as CNAME.
+
+A repeat export replaces a previous unmodified catalogue, removing stale pages.
+It refuses unrelated files and edited output. Changes to the live database,
+including revoking a link, require a new export and redeployment to update the
+published site. Previously published files can remain in repository history.

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if let Some(entry) = current %}{{ entry.build.name }} / {% endif %}{{ name }} / @{{ handle }}</title>
+<link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
+</head>
+<body>
+<a class="skip" href="#main">Skip to catalogue</a>
+<header>
+<div class="strip"><span><i></i>{{ organization }}</span><a href="index.html">@{{ handle }}</a></div>
+<div class="mast">
+<div><h1><a href="index.html">{{ name }}</a></h1><p>{{ tagline }}</p></div>
+<figure><img src="rack.svg" alt="Rack server with an extended drive tray"><figcaption>Fig. 01 / Reclaimed compute</figcaption></figure>
+</div>
+</header>
+<main id="main">
+{% if let Some(entry) = current %}
+<section>
+<div class="section-head"><a href="index.html">← All builds</a><span>{{ entry.build.stage }} / {{ entry.build.parts.len() }} parts</span></div>
+<h2>{{ entry.build.name }}</h2>
+<p>{{ entry.build.description }}</p>
+{% for (category,model) in entry.build.parts %}
+<article class="part"><strong>{{ loop.index }}</strong><small>{{ category }}</small><h3>{{ model }}</h3></article>
+{% else %}<p>No parts assigned.</p>{% endfor %}
+</section>
+{% else %}
+<section>
+<div class="section-head"><h2>Hardware catalogue</h2><span>{{ entries.len() }} builds / {{ units }} parts</span></div>
+{% for entry in entries %}
+<a class="row machine" href="{{ entry.file }}"><strong>0{{ loop.index }}</strong>
+<div><small>{{ entry.build.stage }} / {{ entry.build.parts.len() }} parts</small><h3>{{ entry.build.name }}</h3></div>
+<span aria-hidden="true">↗</span></a>
+{% else %}<p>No public builds.</p>{% endfor %}
+</section>
+{% endif %}
+</main>
+<footer>{{ footer }} <b> / {{ name }}</b></footer>
+</body></html>

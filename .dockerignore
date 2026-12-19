@@ -5,3 +5,4 @@ artifacts
 *.sqlite3*
 
 *.publish
+public

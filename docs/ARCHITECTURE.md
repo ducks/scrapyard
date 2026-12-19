@@ -17,3 +17,8 @@ The owner is resolved by the server. Build creation uses the browser's domain
 validation and writes the bundle, parts and assignments in one transaction.
 Preview uses the same operations with rollback. Tool output explicitly selects
 fields and excludes notes, prices and share tokens.
+
+Static export reads shared builds in a single SQLite snapshot using the same
+public projection as the web application. A separate template receives only
+display fields. A staged replacement of the output directory removes revoked
+build pages on refresh. Publishing the directory is a separate action.

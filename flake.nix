@@ -11,7 +11,7 @@
           pname = "scrapyard";
           version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).package.version;
           src = pkgs.lib.cleanSourceWith { src = ./.; filter = path: type:
-            let name = baseNameOf path; in !(builtins.elem name [ "target" "dist" "artifacts" ".git" ]) && !(pkgs.lib.hasInfix ".sqlite3" name);
+            let name = baseNameOf path; in !(builtins.elem name [ "target" "public" "dist" "artifacts" ".git" ]) && !(pkgs.lib.hasInfix ".sqlite3" name);
           };
           cargoLock.lockFile = ./Cargo.lock;
           postInstall = ''

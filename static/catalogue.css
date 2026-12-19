@@ -1,0 +1,16 @@
+
+h1,h2{font-family:Rosorup,"Arial Black",Arial,sans-serif;font-weight:900;letter-spacing:-.04em}
+h1{white-space:nowrap}
+.mast>div{min-width:0}
+section p{max-width:75ch;margin:20px 0 36px;color:var(--metal);white-space:pre-line}
+.machine,.part{display:grid;align-items:center;gap:18px;grid-template-columns:48px 1fr auto}
+.machine h3{font-size:clamp(20px,2.2vw,34px);margin:4px 0 0;letter-spacing:-.04em}
+.machine span{font-size:28px;padding-right:8px}
+.part{grid-template-columns:48px minmax(130px,20%) 1fr}
+.part h3{margin:0}
+.part small,.machine small{text-transform:uppercase;letter-spacing:.05em}
+@media(max-width:600px){
+.machine,.part{gap:6px;grid-template-columns:28px 1fr auto}
+.part h3{grid-column:2/-1;font-size:16px}
+.strip>a{margin-left:auto}
+}

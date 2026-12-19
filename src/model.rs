@@ -23,6 +23,13 @@ pub enum Command {
         origin: Option<String>,
     },
     Check,
+    /// Render a standalone catalogue of one account’s shared builds.
+    Export {
+        #[arg(long)]
+        user: String,
+        #[arg(long)]
+        output: PathBuf,
+    },
 }
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]

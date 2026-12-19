@@ -7,6 +7,10 @@ async fn main() -> anyhow::Result<()> {
     if let Some(db) = args.db {
         cfg.database = db
     }
+    if let Command::Export { user, output } = args.command {
+        cfg.validate()?;
+        return scrapyard::export::catalogue(&cfg, &user, &output);
+    }
     if let Command::Serve { bind, origin } = args.command {
         if let Some(v) = bind {
             cfg.bind = v

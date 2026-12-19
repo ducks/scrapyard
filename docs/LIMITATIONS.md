@@ -9,6 +9,6 @@ The application loads the owner's entire inventory per page. Prices use one
 two-decimal currency per database. Bundle costs remain on the acquisition.
 Model labels are entered manually. No compatibility or condition is inferred.
 
-Legacy inventory import, procurement history, compatibility checks, static exports
+Legacy inventory import, procurement history, compatibility checks
 and public discovery are outside this preview. Keep the original installation for
 those workflows. Sharing grants link access until revocation or deletion.
