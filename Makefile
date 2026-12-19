@@ -1,8 +1,8 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
-.PHONY: help setup format lint test check build clean release-check release seed demo serve bench screenshots
+.PHONY: help setup format lint test check build clean release-check release serve
 help:
-	@echo 'Scrapyard: setup format lint test check build clean release-check release seed demo serve bench screenshots'
+	@echo 'Scrapyard: setup format lint test check build clean release-check release serve'
 setup:
 	@command -v cargo rustc python3 cc git >/dev/null
 	@python3 -c 'import tomllib'
@@ -15,6 +15,7 @@ lint:
 	cargo clippy --locked --all-targets -- -D warnings
 test:
 	cargo test --locked
+	cargo build --locked
 	python3 scripts/smoke.py target/debug/scrapyard
 	python3 -m unittest discover -s tests -p 'test_*.py'
 check: lint test
@@ -26,13 +27,5 @@ release-check: check build
 	python3 scripts/maintenance.py check
 release: release-check
 	python3 scripts/maintenance.py release
-seed:
-	cargo run --locked -- --db demo.sqlite3 import data/demo.json
-demo: seed
-	cargo run --locked -- --db demo.sqlite3 build plan --budget 400 --workload ci
 serve:
 	cargo run --locked -- serve
-bench: build
-	python3 scripts/bench.py
-screenshots:
-	python3 scripts/screenshots.py

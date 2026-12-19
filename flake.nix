@@ -16,7 +16,7 @@
           cargoLock.lockFile = ./Cargo.lock;
           postInstall = ''
             mkdir -p $out/share/scrapyard
-            cp -r config data docs README.md LICENSE $out/share/scrapyard/
+            cp -r config static/fonts/OFL.txt docs README.md LICENSE $out/share/scrapyard/
           '';
         };
       });

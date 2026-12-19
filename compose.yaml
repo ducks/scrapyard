@@ -2,16 +2,16 @@ services:
   scrapyard:
     build: .
     ports:
-      - "127.0.0.1:8740:8740"
+      - "127.0.0.1:8741:8741"
     volumes:
-      - scrapyard-data:/data
+      - scrapyard-accounts:/data
       - ./config/scrapyard.toml:/etc/scrapyard/scrapyard.toml:ro
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "scrapyard", "inventory", "list"]
+      test: ["CMD", "scrapyard", "check"]
       interval: 30s
       timeout: 5s
       retries: 3
     stop_grace_period: 15s
 volumes:
-  scrapyard-data:
+  scrapyard-accounts:

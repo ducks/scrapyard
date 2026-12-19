@@ -1,33 +1,11 @@
 name = "Scrapyard"
+organization = "Moist Infrastructure"
 tagline = "Yesterday's New Compute."
-bind = "127.0.0.1:8740"
-allowed_hosts = ["localhost", "127.0.0.1", "[::1]"]
+footer = "Retired from service. Still takes instructions."
+bind = "127.0.0.1:8741"
+origin = "http://127.0.0.1:8741"
+database = "accounts.sqlite3"
 currency = "USD"
-candidate_limit = 3
-search_limit = 50000
-
-[workloads.development]
-min_cores = 4
-min_ram_gib = 16
-min_storage_gib = 128
-min_vram_gib = 0
-[workloads.ci]
-min_cores = 4
-min_ram_gib = 16
-min_storage_gib = 128
-min_vram_gib = 0
-[workloads.virtualization]
-min_cores = 8
-min_ram_gib = 64
-min_storage_gib = 256
-min_vram_gib = 0
-[workloads.inference]
-min_cores = 4
-min_ram_gib = 32
-min_storage_gib = 256
-min_vram_gib = 24
-[workloads.nas]
-min_cores = 2
-min_ram_gib = 8
-min_storage_gib = 1024
-min_vram_gib = 0
+registration = true
+session_hours = 168
+categories = ["Motherboard", "CPU", "Memory", "GPU", "Storage", "Power supply", "Chassis", "Cooler", "Network adapter", "Switch", "Backplane", "Drive enclosure", "Storage controller", "Rack hardware", "Other"]

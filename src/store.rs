@@ -1,306 +1,96 @@
 use crate::model::*;
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::{Serialize, de::DeserializeOwned};
-use std::path::Path;
-pub struct Store {
-    conn: Connection,
+pub fn open(cfg: &Config) -> Result<Connection> {
+    let db = Connection::open(&cfg.database)?;
+    db.busy_timeout(std::time::Duration::from_secs(5))?;
+    db.execute_batch("PRAGMA foreign_keys=ON")?;
+    Ok(db)
 }
-impl Store {
-    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        Self::from_connection(Connection::open(path)?)
-    }
-    pub fn memory() -> Result<Self> {
-        Self::from_connection(Connection::open_in_memory()?)
-    }
-    fn from_connection(mut conn: Connection) -> Result<Self> {
-        conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        conn.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;")?;
-        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let v: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        ensure!(v <= 1, "database is newer than this Scrapyard version");
-        if v == 0 {
-            tx.execute_batch(include_str!("../migrations/001_initial.sql"))?;
-            tx.execute_batch("PRAGMA user_version=1")?;
+pub fn init(cfg: &Config) -> Result<()> {
+    let mut db = open(cfg)?;
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let scalar = |sql: &str| tx.query_row(sql, [], |r| r.get::<_, i64>(0));
+    match (
+        scalar("PRAGMA application_id")?,
+        scalar("PRAGMA user_version")?,
+    ) {
+        (0, 0) if scalar("SELECT count(*) FROM sqlite_master")? == 0 => {
+            tx.execute_batch(include_str!("../migrations/001_accounts.sql"))?;
+            tx.execute("INSERT INTO settings VALUES(?)", [&cfg.currency])?;
         }
-        tx.commit()?;
-        Ok(Self { conn })
+        (1396920882, 1) => ensure!(
+            tx.query_row("SELECT currency FROM settings", [], |r| r
+                .get::<_, String>(0))?
+                == cfg.currency,
+            "Currency mismatch"
+        ),
+        _ => anyhow::bail!("Expected a Scrapyard accounts database or an empty file"),
     }
-    fn rows<T: DeserializeOwned>(&self, table: &str) -> Result<Vec<T>> {
-        let mut s = self
-            .conn
-            .prepare(&format!("SELECT payload FROM {table} ORDER BY id"))?;
-        let rows = s.query_map([], |r| r.get::<_, String>(0))?;
-        rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
-    }
-    pub fn export(&mut self) -> Result<Bundle> {
-        // One read transaction prevents a mixed-time backup across concurrent writers.
-        self.conn.execute_batch("BEGIN")?;
-        let result = (|| {
-            Ok(Bundle {
-                schema_version: 1,
-                components: self.rows("components")?,
-                listings: self.rows("listings")?,
-                inventory: self.rows("inventory")?,
-                events: self.rows("events")?,
-                offers: self.rows("offers")?,
-                snapshots: self.rows("snapshots")?,
-                builds: self.rows("builds")?,
-            })
-        })();
-        self.conn.execute_batch("ROLLBACK")?;
-        result
-    }
-    pub fn import(&mut self, b: &Bundle) -> Result<()> {
-        b.validate()?;
-        let tx = self
-            .conn
-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        for c in &b.components {
-            insert(&tx, "components", &c.id, c, None, None)?;
-        }
-        for l in &b.listings {
-            insert(
-                &tx,
-                "listings",
-                &l.id,
-                l,
-                l.component_id.as_deref(),
-                Some(&l.url),
-            )?;
-        }
-        for l in &b.listings {
-            if let Some(d) = &l.duplicate_of {
-                ensure!(exists(&tx, "listings", d)?, "duplicate reference missing");
-            }
-        }
-        for i in &b.inventory {
-            insert(
-                &tx,
-                "inventory",
-                &i.id,
-                i,
-                Some(&i.component_id),
-                i.listing_id.as_deref(),
-            )?;
-        }
-        for e in &b.events {
-            insert(&tx, "events", &e.id, e, Some(&e.listing_id), None)?;
-        }
-        for o in &b.offers {
-            insert(&tx, "offers", &o.id, o, Some(&o.listing_id), None)?;
-        }
-        for s in &b.snapshots {
-            insert(&tx, "snapshots", &s.id, s, Some(&s.listing.id), None)?;
-        }
-        for s in &b.builds {
-            for item in &s.candidate.bom {
-                ensure!(
-                    exists(&tx, "components", &item.component_id)?,
-                    "BOM component missing"
-                );
-                // A saved BOM is historical: current source identification may have been corrected.
-                let table = if item.origin == "inventory" {
-                    "inventory"
-                } else {
-                    "listings"
-                };
-                ensure!(exists(&tx, table, &item.source_id)?, "BOM source missing");
-            }
-            insert(&tx, "builds", &s.id, s, None, None)?;
-        }
-        // First ingestion captures the original advertisement even without a history in the file.
-        for l in &b.listings {
-            let count: i64 = tx.query_row(
-                "SELECT count(*) FROM snapshots WHERE listing_id=?",
-                [&l.id],
-                |r| r.get(0),
-            )?;
-            if count == 0 {
-                let snap = Snapshot {
-                    id: id(),
-                    at: now(),
-                    listing: l.clone(),
-                };
-                insert(&tx, "snapshots", &snap.id, &snap, Some(&l.id), None)?;
-            }
-        }
-        tx.commit()?;
-        Ok(())
-    }
-    pub fn listing(&self, id: &str) -> Result<Listing> {
-        get(&self.conn, "listings", id)
-    }
-    pub fn transition(&mut self, id: &str, next: State, note: String) -> Result<()> {
-        let tx = self
-            .conn
-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let mut l: Listing = get(&tx, "listings", id)?;
-        ensure!(
-            l.state.can_transition(next),
-            "invalid lifecycle transition {:?} → {:?}",
-            l.state,
-            next
-        );
-        l.state = next;
-        let event = Event {
-            id: crate::model::id(),
-            listing_id: id.into(),
-            at: now(),
-            state: next,
-            note,
-        };
-        insert(&tx, "events", &event.id, &event, Some(id), None)?;
-        update_listing(&tx, &l)?;
-        tx.commit()?;
-        Ok(())
-    }
-    pub fn record_offer(
-        &mut self,
-        listing_id: &str,
-        amount: Money,
-        response: Option<String>,
-    ) -> Result<Offer> {
-        amount.validate()?;
-        let l = self.listing(listing_id)?;
-        if let Some(p) = &l.price {
-            ensure!(
-                p.currency == amount.currency,
-                "offer currency differs from listing"
-            );
-        }
-        let o = Offer {
-            id: id(),
-            listing_id: listing_id.into(),
-            at: now(),
-            amount,
-            response,
-        };
-        let tx = self.conn.transaction()?;
-        insert(&tx, "offers", &o.id, &o, Some(listing_id), None)?;
-        tx.commit()?;
-        Ok(o)
-    }
-    pub fn revise_listing(&mut self, l: Listing) -> Result<()> {
-        l.validate()?;
-        let tx = self
-            .conn
-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let old: Listing = get(&tx, "listings", &l.id)?;
-        ensure!(
-            old.state == l.state,
-            "use a lifecycle transition to change state"
-        );
-        if let Some(d) = &l.duplicate_of {
-            ensure!(exists(&tx, "listings", d)?, "duplicate reference missing");
-        }
-        update_listing(&tx, &l)?;
-        tx.commit()?;
-        Ok(())
-    }
-    pub fn revise_component(&mut self, c: Component) -> Result<()> {
-        c.validate()?;
-        ensure!(
-            exists(&self.conn, "components", &c.id)?,
-            "component not found"
-        );
-        self.conn.execute(
-            "UPDATE components SET payload=? WHERE id=?",
-            params![serde_json::to_string(&c)?, c.id],
-        )?;
-        Ok(())
-    }
-    pub fn revise_inventory(&mut self, i: Inventory) -> Result<()> {
-        i.validate()?;
-        ensure!(
-            exists(&self.conn, "inventory", &i.id)?,
-            "inventory not found"
-        );
-        self.conn.execute(
-            "UPDATE inventory SET component_id=?,listing_id=?,payload=? WHERE id=?",
-            params![
-                i.component_id,
-                i.listing_id,
-                serde_json::to_string(&i)?,
-                i.id
-            ],
-        )?;
-        Ok(())
-    }
+    tx.commit()?;
+    Ok(())
 }
-fn update_listing(conn: &Connection, l: &Listing) -> Result<()> {
-    conn.execute(
-        "UPDATE listings SET component_id=?,url=?,payload=? WHERE id=?",
-        params![l.component_id, l.url, serde_json::to_string(l)?, l.id],
+pub fn workspace(db: &Connection, user: i64) -> Result<Workspace> {
+    let builds=db.prepare("SELECT b.id,name,description,stage,ifnull(share,''),count(item) FROM builds b LEFT JOIN assignments a ON a.owner=b.owner AND a.build=b.id WHERE b.owner=? GROUP BY b.id ORDER BY b.rowid DESC")?.query_map([user],|r|Ok(Build{id:r.get(0)?,name:r.get(1)?,description:r.get(2)?,stage:r.get(3)?,share:r.get(4)?,count:r.get(5)?}))?.collect::<rusqlite::Result<_>>()?;
+    let items=db.prepare("SELECT i.id,model,category,i.note,i.cost,ifnull(a.build,''),ifnull(b.name,''),ifnull(i.acquisition,''),ifnull(p.name,'') FROM items i LEFT JOIN assignments a ON a.owner=i.owner AND a.item=i.id LEFT JOIN builds b ON b.owner=i.owner AND b.id=a.build LEFT JOIN acquisitions p ON p.owner=i.owner AND p.id=i.acquisition WHERE i.owner=? ORDER BY i.rowid DESC")?.query_map([user],|r|Ok(Item{id:r.get(0)?,model:r.get(1)?,category:r.get(2)?,note:r.get(3)?,cost:amount(r.get(4)?),build:r.get(5)?,machine:r.get(6)?,acquisition:r.get(7)?,bundle:r.get(8)?}))?.collect::<rusqlite::Result<_>>()?;
+    let bundles=db.prepare("SELECT p.id,name,p.cost,p.note,count(i.id) FROM acquisitions p LEFT JOIN items i ON p.owner=i.owner AND i.acquisition=p.id WHERE p.owner=? GROUP BY p.id ORDER BY p.rowid DESC")?.query_map([user],|r|Ok(Purchase{id:r.get(0)?,name:r.get(1)?,cost:amount(r.get(2)?),note:r.get(3)?,count:r.get(4)?}))?.collect::<rusqlite::Result<_>>()?;
+    Ok(Workspace {
+        builds,
+        items,
+        bundles,
+    })
+}
+#[derive(Default)]
+pub struct PublicBuild {
+    pub name: String,
+    pub handle: String,
+    pub description: String,
+    pub stage: String,
+    pub parts: Vec<(String, String)>,
+}
+pub fn shared(db: &Connection, token: &str) -> Result<Option<PublicBuild>> {
+    let Some(mut build)=db.query_row("SELECT name,username,description,stage FROM builds JOIN users ON users.id=owner WHERE share=?",[token],|r|Ok(PublicBuild{name:r.get(0)?,handle:r.get(1)?,description:r.get(2)?,stage:r.get(3)?,parts:vec![]})).optional()? else{return Ok(None)};
+    build.parts=db.prepare("SELECT category,model FROM builds b JOIN assignments a ON b.owner=a.owner AND b.id=a.build JOIN items i ON i.owner=a.owner AND i.id=a.item WHERE share=? ORDER BY category,model")?.query_map([token],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    Ok(Some(build))
+}
+pub fn mutate(db: &Connection, user: i64, f: &Form, cfg: &Config) -> Result<String> {
+    let action = value(f, "action");
+    let key = value(f, "id");
+    let item = value(f, "item");
+    let name = value(f, "name");
+    let note = value(f, "note");
+    let description = value(f, "description");
+    let model = value(f, "model");
+    let category = value(f, "category");
+    let stage = value(f, "stage");
+    let acquisition = value(f, "acquisition");
+    let cost = price(value(f, "cost"))?;
+    let new = id();
+    let unavailable =
+        "Record unavailable. Detach assigned parts or empty the acquisition before deleting it.";
+    require(
+        note.len() <= 8000 && description.len() <= 2000 && model.len() <= 160 && name.len() <= 100,
+        "Text exceeds field limit.",
     )?;
-    let s = Snapshot {
-        id: id(),
-        at: now(),
-        listing: l.clone(),
-    };
-    insert(conn, "snapshots", &s.id, &s, Some(&l.id), None)?;
-    Ok(())
-}
-fn exists(conn: &Connection, table: &str, id: &str) -> Result<bool> {
-    Ok(conn
-        .query_row(&format!("SELECT 1 FROM {table} WHERE id=?"), [id], |r| {
-            r.get::<_, i64>(0)
-        })
-        .optional()?
-        .is_some())
-}
-fn get<T: DeserializeOwned>(conn: &Connection, table: &str, id: &str) -> Result<T> {
-    let s: String = conn
-        .query_row(
-            &format!("SELECT payload FROM {table} WHERE id=?"),
-            [id],
-            |r| r.get(0),
-        )
-        .optional()?
-        .context("record not found")?;
-    Ok(serde_json::from_str(&s)?)
-}
-fn insert<T: Serialize>(
-    conn: &Connection,
-    table: &str,
-    id: &str,
-    value: &T,
-    a: Option<&str>,
-    b: Option<&str>,
-) -> Result<()> {
-    let data = serde_json::to_string(value)?;
-    let old: Option<String> = conn
-        .query_row(
-            &format!("SELECT payload FROM {table} WHERE id=?"),
-            [id],
-            |r| r.get(0),
-        )
-        .optional()?;
-    if let Some(old) = old {
-        ensure!(
-            serde_json::from_str::<serde_json::Value>(&old)?
-                == serde_json::from_str::<serde_json::Value>(&data)?,
-            "conflicting {table} ID {id}; use explicit edit"
-        );
-        return Ok(());
-    }
-    match table {
-        "listings" => conn.execute(
-            "INSERT INTO listings(id,component_id,url,payload) VALUES(?,?,?,?)",
-            params![id, a, b, data],
-        )?,
-        "inventory" => conn.execute(
-            "INSERT INTO inventory(id,component_id,listing_id,payload) VALUES(?,?,?,?)",
-            params![id, a, b, data],
-        )?,
-        "events" | "offers" | "snapshots" => conn.execute(
-            &format!("INSERT INTO {table}(id,listing_id,payload) VALUES(?,?,?)"),
-            params![id, a, data],
-        )?,
-        _ => conn.execute(
-            &format!("INSERT INTO {table}(id,payload) VALUES(?,?)"),
-            params![id, data],
-        )?,
-    };
-    Ok(())
+    let mut dest = format!("/builds/{key}");
+    let n=match action{
+"add_build"|"edit_build"=>{
+require(!name.is_empty()&&STAGES.contains(&stage),"Choose a name and build stage.")?;
+if action=="add_build"{dest=format!("/builds/{new}");db.execute("INSERT INTO builds(owner,id,name,stage,description) VALUES(?,?,?,?,?)",params![user,new,name,stage,description])?}
+else{db.execute("UPDATE builds SET name=?,stage=?,description=? WHERE owner=? AND id=?",params![name,stage,description,user,key])?}}
+"delete_build"=>{dest="/builds".into();db.execute("DELETE FROM builds WHERE owner=? AND id=?",params![user,key])?}
+"share"=>db.execute("UPDATE builds SET share=? WHERE owner=? AND id=? AND share IS NULL",params![new,user,key])?,
+"unshare"=>db.execute("UPDATE builds SET share=NULL WHERE owner=? AND id=?",params![user,key])?,
+"assign"=>db.execute("INSERT OR IGNORE INTO assignments SELECT i.owner,i.id,b.id FROM items i JOIN builds b ON b.owner=i.owner WHERE i.owner=? AND i.id=? AND b.id=?",params![user,item,key])?,
+"detach"=>db.execute("DELETE FROM assignments WHERE owner=? AND item=? AND build=?",params![user,item,key])?,
+"add_bundle"|"edit_bundle"=>{dest="/acquisitions".into();require(!name.is_empty(),"Enter an acquisition name.")?;
+if action=="add_bundle"{db.execute("INSERT INTO acquisitions VALUES(?,?,?,?,?)",params![user,new,name,cost,note])?}else{db.execute("UPDATE acquisitions SET name=?,cost=?,note=? WHERE owner=? AND id=?",params![name,cost,note,user,key])?}}
+"delete_bundle"=>{dest="/acquisitions".into();db.execute("DELETE FROM acquisitions WHERE owner=?1 AND id=?2 AND NOT EXISTS(SELECT 1 FROM items WHERE owner=?1 AND acquisition=?2)",params![user,key])?}
+"add_item"|"edit_item"=>{dest="/inventory".into();require(!model.is_empty()&&cfg.categories.iter().any(|c|c==category),"Enter a model and select a category.")?;
+if !acquisition.is_empty(){require(cost.is_none(),"Leave unit cost blank for a bundled part.")?;require(db.query_row("SELECT EXISTS(SELECT 1 FROM acquisitions WHERE owner=? AND id=?)",params![user,acquisition],|r|r.get(0))?,unavailable)?}
+if action=="add_item"{db.execute("INSERT INTO items VALUES(?,?,?,?,?,?,nullif(?,''))",params![user,new,model,category,cost,note,acquisition])?}else{db.execute("UPDATE items SET model=?,category=?,cost=?,note=?,acquisition=nullif(?,'') WHERE owner=? AND id=?",params![model,category,cost,note,acquisition,user,key])?}}
+"delete_item"=>{dest="/inventory".into();db.execute("DELETE FROM items WHERE owner=?1 AND id=?2 AND NOT EXISTS(SELECT 1 FROM assignments WHERE owner=?1 AND item=?2)",params![user,key])?}
+_=>return Err(Problem("Unknown action.").into())};
+    require(n == 1, unavailable)?;
+    Ok(dest)
 }

@@ -1,27 +1,12 @@
-# Architecture
+# Account-based application
 
-A modular Rust library owns the domain; a single binary exposes CLI, Axum HTTP and
-stdio MCP. Modules: model, store, compatibility, planner, exchange, integrations,
-web and main. SQLite uses foreign keys, WAL, busy timeout, transactional versioned
-migrations and atomic imports. No network operation is needed for core workflows.
+One Rust binary serves Axum routes, server-rendered pages and local assets. The
+application uses a separate SQLite file with an application identifier and refuses
+an existing workbench database. Runtime TOML sets the origin, listener, identity,
+currency, registration policy and session lifetime.
 
-Data flow: user evidence → validated catalog/listings → immutable snapshots and
-procurement events → available inventory/prospects → deterministic candidate search
-→ compatibility findings and incomplete/conditional BOMs → user decision.
-
-The catalog separates model identity from individual owned items and marketplace
-listings. Structured specifications remain optional. Evidence records capture
-source, observation time and measured/advertised/estimated/unknown quality.
-Conflicting sources are retained; catalog edits require explicit user resolution.
-
-The planner is a bounded enumerator for one machine, not a global optimizer. It
-prefers low acquisition cost, includes shipping only when known, and labels bounds
-and verification gaps. Workload requirements come from runtime configuration.
-No LLM can override deterministic incompatibilities. Agent adapters return proposals
-and evidence, not mutations or permission grants. Integrations are optional traits.
-
-HTTP is a loopback-oriented single-user service. Mutating forms require a per-process
-CSRF token and origin checks. All HTTP requests validate a configured Host allowlist
-and receive a restrictive Content Security Policy. Escape untrusted text; never fetch submitted URLs.
-Serve HTMX locally. Remote deployment requires a trusted authenticated proxy and
-network controls; those are not provided by the MVP.
+Private requests derive the owner from an opaque session. Server-side POST handlers
+validate origin and CSRF, perform owner-scoped operations and redirect after success.
+A separate public query retrieves only public fields by a live sharing token.
+SQLite foreign keys enforce ownership across joins. The private workbench is preserved
+on feature/industrial-workbench and has no request path into this application.
