@@ -21,9 +21,47 @@ pub fn logout(db: &Connection, secret: &str) -> Result<()> {
     )?;
     Ok(())
 }
+fn password(f: &Form) -> Result<&str> {
+    let password = f.get("password").map_or("", String::as_str);
+    require(
+        password.chars().count() >= 12 && password.len() <= 256,
+        "Use at least 12 characters and at most 256 bytes for your password.",
+    )?;
+    Ok(password)
+}
+pub fn password_hash(f: &Form) -> Result<String> {
+    let salt = SaltString::encode_b64(uuid::Uuid::new_v4().as_bytes())
+        .map_err(|_| anyhow::anyhow!("salt"))?;
+    Ok(Argon2::default()
+        .hash_password(password(f)?.as_bytes(), &salt)
+        .map_err(|_| anyhow::anyhow!("hash"))?
+        .to_string())
+}
+pub fn confirm(db: &Connection, username: &str, f: &Form) -> Result<String> {
+    let pass = password(f)?;
+    let stored: Option<String> = db
+        .query_row(
+            "SELECT password_hash FROM users WHERE username=?",
+            [username],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(hash) = stored else {
+        password_hash(f)?;
+        return Err(Problem("Invalid username or password.").into());
+    };
+    require(
+        PasswordHash::new(&hash).ok().is_some_and(|p| {
+            Argon2::default()
+                .verify_password(pass.as_bytes(), &p)
+                .is_ok()
+        }),
+        "Invalid username or password.",
+    )?;
+    Ok(hash)
+}
 pub fn authenticate(db: &mut Connection, cfg: &Config, f: &Form, register: bool) -> Result<String> {
     let username = value(f, "username").to_ascii_lowercase();
-    let password = f.get("password").map_or("", String::as_str);
     require(
         (3..=32).contains(&username.len())
             && username
@@ -31,52 +69,28 @@ pub fn authenticate(db: &mut Connection, cfg: &Config, f: &Form, register: bool)
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'),
         "Use 3–32 letters, digits, underscores or hyphens.",
     )?;
-    require(
-        password.chars().count() >= 12 && password.len() <= 256,
-        "Use at least 12 characters and at most 256 bytes for your password.",
-    )?;
-    let argon = Argon2::default();
     let hash = if register {
         require(cfg.registration, "Registration is closed.")?;
-        let salt = SaltString::encode_b64(uuid::Uuid::new_v4().as_bytes())
-            .map_err(|_| anyhow::anyhow!("salt"))?;
-        Some(
-            argon
-                .hash_password(password.as_bytes(), &salt)
-                .map_err(|_| anyhow::anyhow!("hash"))?
-                .to_string(),
-        )
+        password_hash(f)?
     } else {
-        let stored: Option<String> = db
-            .query_row(
-                "SELECT password_hash FROM users WHERE username=?",
-                [&username],
-                |r| r.get(0),
-            )
-            .optional()?;
-        let valid = stored
-            .as_deref()
-            .and_then(|s| PasswordHash::new(s).ok())
-            .is_some_and(|p| argon.verify_password(password.as_bytes(), &p).is_ok());
-        require(valid, "Invalid username or password.")?;
-        None
+        confirm(db, &username, f)?
     };
-    let tx = db.transaction()?;
-    if let Some(hash) = hash {
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    if register {
         require(
             tx.execute(
                 "INSERT OR IGNORE INTO users(username,password_hash) VALUES(?,?)",
                 params![username, hash],
             )? == 1,
             "Username is unavailable.",
-        )?
+        )?;
+        if cfg.sendmail.is_some() {
+            crate::account::verify(&tx, f, tx.last_insert_rowid(), "register")?;
+        }
     }
     let token = id();
     tx.execute("DELETE FROM sessions WHERE expires<=unixepoch()", [])?;
-    tx.execute(
-        "INSERT INTO sessions SELECT ?,id,?,unixepoch()+? FROM users WHERE username=?",
-        params![digest(&token), id(), cfg.session_hours * 3600, username],
-    )?;
+    require(tx.execute("INSERT INTO sessions SELECT ?,id,?,unixepoch()+? FROM users WHERE username=? AND password_hash=?",params![digest(&token),id(),cfg.session_hours*3600,username,hash])?==1,"Account unavailable.")?;
     tx.commit()?;
     Ok(token)
 }

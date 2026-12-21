@@ -29,6 +29,7 @@ pub fn init(cfg: &Config) -> Result<()> {
     }
     tx.execute_batch(include_str!("../migrations/002_mcp.sql"))?;
     tx.execute_batch(include_str!("../migrations/003_profiles.sql"))?;
+    tx.execute_batch(include_str!("../migrations/004_accounts.sql"))?;
     tx.commit()?;
     Ok(())
 }

@@ -19,3 +19,12 @@ Public builds have a unique slug within their owner, retained across renames
 and visibility changes. Switching to unlisted rotates the link. Making a
 build private clears the link and hides its profile entry. Exports include
 only listed builds. Re-export and redeploy to remove an old static snapshot.
+
+Set sendmail to an executable path that accepts -i -t and an RFC message on
+standard input. This enables verified signup, adding a recovery address to
+an existing account and resetting a password. Verification and recovery
+codes expire after 15 minutes. Each digest is bound to one purpose and an
+existing account where applicable. A password change or reset invalidates
+all sessions, recovery codes and MCP tokens. Account deletion requires
+the current password and matching username. Static exports and backups
+have independent retention policies.

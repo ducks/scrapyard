@@ -30,6 +30,8 @@ struct Page<'a> {
     subtotal: String,
     priced: usize,
     connected: bool,
+    account: crate::account::Settings,
+    notice: bool,
     discoverable: bool,
     search: crate::community::Search,
     cards: Vec<crate::community::Card>,
@@ -47,7 +49,7 @@ pub fn app(cfg: Config) -> Result<Router> {
     let alias = canonical
         .strip_prefix("http://127.0.0.1")
         .map(|port| format!("localhost{port}"));
-    Ok(Router::new().route("/dashboard",get(view)).route("/explore",get(view)).route("/{handle}",get(view)).route("/{handle}/{slug}",get(view)).route("/mcp",post(crate::mcp::endpoint)).route("/connections",get(view)).route("/",get(view)).route("/register",get(view)).route("/builds",get(view)).route("/builds/{id}",get(view)).route("/inventory",get(view)).route("/acquisitions",get(view)).route("/share/{id}",get(view)).route("/action",post(change))
+    Ok(Router::new().route("/settings",get(view)).route("/recover",get(view)).route("/dashboard",get(view)).route("/explore",get(view)).route("/{handle}",get(view)).route("/{handle}/{slug}",get(view)).route("/mcp",post(crate::mcp::endpoint)).route("/connections",get(view)).route("/",get(view)).route("/register",get(view)).route("/builds",get(view)).route("/builds/{id}",get(view)).route("/inventory",get(view)).route("/acquisitions",get(view)).route("/share/{id}",get(view)).route("/action",post(change))
 .route("/static/{file}",get(asset)).route("/favicon.ico",get(||async{asset(Path("mark.svg".into())).await}))
 .route("/static/display.woff2",get(move||async move{match font{Some(bytes)=>([(header::CONTENT_TYPE,"font/woff2")],bytes).into_response(),None=>StatusCode::NOT_FOUND.into_response()}}))
 .layer(DefaultBodyLimit::max(65536))
@@ -132,6 +134,8 @@ async fn view(State(cfg): State<App>, uri: Uri, h: HeaderMap) -> Response {
             subtotal: String::new(),
             priced: 0,
             connected: false,
+            account: Default::default(),
+            notice: uri.query() == Some("sent"),
             discoverable: false,
             search: Default::default(),
             cards: vec![],
@@ -173,7 +177,9 @@ async fn view(State(cfg): State<App>, uri: Uri, h: HeaderMap) -> Response {
             p.public = public;
         } else if !matches!(
             path,
-            "/dashboard"
+            "/settings"
+                | "/recover"
+                | "/dashboard"
                 | "/connections"
                 | "/register"
                 | "/builds"
@@ -183,11 +189,14 @@ async fn view(State(cfg): State<App>, uri: Uri, h: HeaderMap) -> Response {
         {
             return Ok(StatusCode::NOT_FOUND.into_response());
         } else if let Some(s) = auth::lookup(&tx, cookie(&h, "sy_session"))? {
-            if matches!(path, "/" | "/register") {
+            if matches!(path, "/recover" | "/register") {
                 return Ok(Redirect::to("/builds").into_response());
             }
             if path == "/dashboard" {
                 p.tab = "/builds";
+            }
+            if path == "/settings" {
+                p.account = crate::account::settings(&tx, s.owner)?;
             }
             p.username = s.username;
             p.csrf = s.csrf;
@@ -214,7 +223,9 @@ async fn view(State(cfg): State<App>, uri: Uri, h: HeaderMap) -> Response {
                 p.subtotal = amount((p.priced > 0).then_some(sum));
             }
         } else {
-            if path != "/" && !(path == "/register" && cfg.registration) {
+            if !(path == "/recover" && cfg.sendmail.is_some()
+                || path == "/register" && cfg.registration)
+            {
                 return Ok(Redirect::to("/").into_response());
             }
             p.csrf = cookie(&h, "sy_form").into();
@@ -238,7 +249,7 @@ async fn change(State(cfg): State<App>, h: HeaderMap, axum::Form(f): axum::Form<
         let secret = cookie(&h, "sy_session");
         let csrf = value(&f, "csrf");
         let action = value(&f, "action");
-        if matches!(action, "login" | "register") {
+        if matches!(action, "login" | "register" | "request_registration" | "request_reset" | "reset") {
             if csrf.is_empty()
                 || csrf != cookie(&h, "sy_form")
                 || auth::lookup(&db, secret)?.is_some()
@@ -249,6 +260,16 @@ async fn change(State(cfg): State<App>, h: HeaderMap, axum::Form(f): axum::Form<
             let Ok(_permit) = LIMIT.try_acquire() else {
                 return Ok(StatusCode::TOO_MANY_REQUESTS.into_response());
             };
+            if matches!(action,"request_registration"|"request_reset"){
+                let (purpose,dest)=if action=="request_reset"{("reset","/recover?sent")}else{("register","/register?sent")};
+                crate::account::send(&db,&cfg,&f,purpose,None)?;
+                return Ok(Redirect::to(dest).into_response())
+            }
+            if action=="reset"{
+                require(cfg.sendmail.is_some(),"Email is disabled.")?;
+                crate::account::reset(&mut db,&f)?;
+                return Ok(Redirect::to("/").into_response())
+            }
             let token = auth::authenticate(&mut db, &cfg, &f, action == "register")?;
             let mut r = Redirect::to("/builds").into_response();
             set_cookie(&cfg, &mut r, "sy_session", &token, cfg.session_hours * 3600);
@@ -262,7 +283,31 @@ async fn change(State(cfg): State<App>, h: HeaderMap, axum::Form(f): axum::Form<
         if csrf != s.csrf {
             return Ok(StatusCode::FORBIDDEN.into_response());
         }
-        let res = if action == "issue_token" {
+        if matches!(action,"attach_email"|"delete_account"|"change_password"){
+            auth::confirm(&tx,&s.username,&f)?;
+        }
+        let res = if action=="export_account"{
+            ([(header::CONTENT_TYPE,"application/json"),(header::CONTENT_DISPOSITION,"attachment; filename=scrapyard-account.json")],crate::account::export(&tx,&cfg,&s)?).into_response()
+        }else if action=="attach_email"{
+            crate::account::send(&tx,&cfg,&f,"attach",Some(s.owner))?;
+            Redirect::to("/settings?sent").into_response()
+        }else if action=="verify_email"{
+            crate::account::verify(&tx,&f,s.owner,"attach")?;
+            Redirect::to("/settings").into_response()
+        }else if action=="other_sessions"{
+            tx.execute("DELETE FROM sessions WHERE owner=? AND digest<>?",rusqlite::params![s.owner,auth::digest(secret)])?;
+            Redirect::to("/settings").into_response()
+        }else if matches!(action,"delete_account"|"change_password"){
+            if action=="delete_account"{crate::account::erase(&tx,&s,&f)?;}
+            else{
+                let pass=f.get("new_password").cloned().unwrap_or_default();
+                let hash=auth::password_hash(&Form::from([("password".into(),pass)]))?;
+                tx.execute("UPDATE users SET password_hash=? WHERE id=?",rusqlite::params![hash,s.owner])?;
+                crate::account::invalidate(&tx,s.owner)?;
+            }
+            let mut r=Redirect::to("/").into_response();
+            set_cookie(&cfg,&mut r,"sy_session","",0);r
+        }else if action == "issue_token" {
             let token=format!("sy_{}{}",id(),id());
             require(tx.execute("INSERT OR IGNORE INTO mcp_tokens(owner,digest) VALUES(?,?)",rusqlite::params![s.owner,auth::digest(&token)])?==1,"Revoke the active token first.")?;
             Html(format!(r#"<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MCP token</title><link rel="stylesheet" href="/static/style.css"><main><section><h2>MCP token</h2><p>Copy this secret now. It will only appear once. Save it in your client's secret store and keep it out of chats.</p><label>SCRAPYARD_TOKEN<input readonly value="{token}"></label><a href="/connections">Return to connections</a></section></main></html>"#)).into_response()

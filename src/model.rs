@@ -46,6 +46,7 @@ pub struct Config {
     pub origin: String,
     pub currency: String,
     pub registration: bool,
+    pub sendmail: Option<PathBuf>,
     pub session_hours: u32,
     pub categories: Vec<String>,
     pub display_font: Option<PathBuf>,
@@ -130,17 +131,18 @@ pub fn amount(n: Option<i64>) -> String {
     n.map_or_else(String::new, |v| format!("{}.{:02}", v / 100, v % 100))
 }
 pub const STAGES: [&str; 4] = ["Planning", "Assembling", "Testing", "In service"];
-#[derive(Default)]
+#[derive(Default, serde::Serialize)]
 pub struct Build {
     pub id: String,
     pub name: String,
     pub description: String,
     pub stage: String,
+    #[serde(skip)]
     pub share: String,
     pub slug: String,
     pub count: i64,
 }
-#[derive(Default)]
+#[derive(Default, serde::Serialize)]
 pub struct Item {
     pub id: String,
     pub model: String,
@@ -152,7 +154,7 @@ pub struct Item {
     pub acquisition: String,
     pub bundle: String,
 }
-#[derive(Default)]
+#[derive(Default, serde::Serialize)]
 pub struct Purchase {
     pub id: String,
     pub name: String,
@@ -160,7 +162,7 @@ pub struct Purchase {
     pub note: String,
     pub count: i64,
 }
-#[derive(Default)]
+#[derive(Default, serde::Serialize)]
 pub struct Workspace {
     pub builds: Vec<Build>,
     pub items: Vec<Item>,
