@@ -31,6 +31,7 @@ struct Page<'a> {
     priced: usize,
     connected: bool,
     discoverable: bool,
+    search: crate::community::Search,
     cards: Vec<crate::community::Card>,
     handle: String,
 }
@@ -46,7 +47,7 @@ pub fn app(cfg: Config) -> Result<Router> {
     let alias = canonical
         .strip_prefix("http://127.0.0.1")
         .map(|port| format!("localhost{port}"));
-    Ok(Router::new().route("/{handle}",get(view)).route("/{handle}/{slug}",get(view)).route("/mcp",post(crate::mcp::endpoint)).route("/connections",get(view)).route("/",get(view)).route("/register",get(view)).route("/builds",get(view)).route("/builds/{id}",get(view)).route("/inventory",get(view)).route("/acquisitions",get(view)).route("/share/{id}",get(view)).route("/action",post(change))
+    Ok(Router::new().route("/dashboard",get(view)).route("/explore",get(view)).route("/{handle}",get(view)).route("/{handle}/{slug}",get(view)).route("/mcp",post(crate::mcp::endpoint)).route("/connections",get(view)).route("/",get(view)).route("/register",get(view)).route("/builds",get(view)).route("/builds/{id}",get(view)).route("/inventory",get(view)).route("/acquisitions",get(view)).route("/share/{id}",get(view)).route("/action",post(change))
 .route("/static/{file}",get(asset)).route("/favicon.ico",get(||async{asset(Path("mark.svg".into())).await}))
 .route("/static/display.woff2",get(move||async move{match font{Some(bytes)=>([(header::CONTENT_TYPE,"font/woff2")],bytes).into_response(),None=>StatusCode::NOT_FOUND.into_response()}}))
 .layer(DefaultBodyLimit::max(65536))
@@ -60,7 +61,7 @@ let redirect = if matches!(*req.method(), axum::http::Method::GET | axum::http::
 async move{
 if let Some(r)=redirect{return r.into_response()}
 if !valid{return StatusCode::BAD_REQUEST.into_response()}
-let index=req.uri().path().starts_with("/@");
+let index=req.uri().path().starts_with("/@") || matches!(req.uri().path(),"/"|"/explore");
 let mut res=next.run(req).await;
 if !index || !res.status().is_success(){res.headers_mut().insert("x-robots-tag",header::HeaderValue::from_static("noindex"));}
 for (key,val) in [("content-security-policy","default-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"),("cache-control","no-store"),("x-content-type-options","nosniff"),("referrer-policy","same-origin")]{res.headers_mut().insert(key,header::HeaderValue::from_static(val));}res}
@@ -132,10 +133,23 @@ async fn view(State(cfg): State<App>, uri: Uri, h: HeaderMap) -> Response {
             priced: 0,
             connected: false,
             discoverable: false,
+            search: Default::default(),
             cards: vec![],
             handle: String::new(),
         };
-        if let Some(profile) = path.strip_prefix("/@") {
+        if matches!(path, "/" | "/explore") {
+            p.discoverable = true;
+            p.cards = p.search.browse(&tx, &uri)?;
+            if path == "/" && auth::lookup(&tx, cookie(&h, "sy_session"))?.is_none() {
+                p.csrf = cookie(&h, "sy_form").into();
+                if p.csrf.is_empty() {
+                    p.csrf = id()
+                }
+                let mut res = Html(p.render()?).into_response();
+                set_cookie(&cfg, &mut res, "sy_form", &p.csrf, 1800);
+                return Ok(res);
+            }
+        } else if let Some(profile) = path.strip_prefix("/@") {
             p.discoverable = true;
             if let Some((handle, slug)) = profile.split_once('/') {
                 let Some(build) = crate::community::detail(&tx, handle, slug)? else {
@@ -159,13 +173,21 @@ async fn view(State(cfg): State<App>, uri: Uri, h: HeaderMap) -> Response {
             p.public = public;
         } else if !matches!(
             path,
-            "/" | "/connections" | "/register" | "/builds" | "/inventory" | "/acquisitions"
+            "/dashboard"
+                | "/connections"
+                | "/register"
+                | "/builds"
+                | "/inventory"
+                | "/acquisitions"
         ) && !path.starts_with("/builds/")
         {
             return Ok(StatusCode::NOT_FOUND.into_response());
         } else if let Some(s) = auth::lookup(&tx, cookie(&h, "sy_session"))? {
             if matches!(path, "/" | "/register") {
                 return Ok(Redirect::to("/builds").into_response());
+            }
+            if path == "/dashboard" {
+                p.tab = "/builds";
             }
             p.username = s.username;
             p.csrf = s.csrf;

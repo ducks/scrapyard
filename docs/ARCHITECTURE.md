@@ -22,3 +22,9 @@ Static export reads shared builds in a single SQLite snapshot using the same
 public projection as the web application. A separate template receives only
 display fields. A staged replacement of the output directory removes revoked
 build pages on refresh. Publishing the directory is a separate action.
+
+Public routes include the recent catalogue at /, search at /explore and
+profiles at /@handle. Search matches public names, handles, stages, descriptions,
+categories and assigned models. Results are paginated by publication time.
+Featured hardware counts only publicly assigned units. The private dashboard
+at /dashboard uses the signed-in account and retains /builds as an alias.
