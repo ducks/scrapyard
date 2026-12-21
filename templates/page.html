@@ -35,12 +35,12 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 {% if !discoverable %}<meta name="robots" content="noindex, nofollow">{% endif %}
 <meta name="theme-color" content="#101112">
-<title>{% if tab=="profile" %}@{{ handle }} / {% else if tab=="/" %}Sign in / {% else if tab=="/register" %}Create account / {% else if tab=="/builds" %}Builds / {% else if tab=="/inventory" %}Inventory / {% else if tab=="/acquisitions" %}Acquisitions / {% else if tab=="/connections" %}Connections / {% else if tab=="detail" %}{{ build.name }} / {% else if tab=="public" %}{{ public.name }} / {% endif %}{{ cfg.name }}</title>
+<title>{% if tab=="profile" %}@{{ handle }} / {% else if tab=="/explore" %}Explore / {% else if tab=="/" %}Hardware catalogue / {% else if tab=="/register" %}Create account / {% else if tab=="/builds" %}Builds / {% else if tab=="/inventory" %}Inventory / {% else if tab=="/acquisitions" %}Acquisitions / {% else if tab=="/connections" %}Connections / {% else if tab=="detail" %}{{ build.name }} / {% else if tab=="public" %}{{ public.name }} / {% endif %}{{ cfg.name }}</title>
 <link rel="stylesheet" href="/static/style.css"><link rel="icon" href="/favicon.ico"></head>
 <body><a class="skip" href="#main">Skip to content</a>
 <header><div class="strip"><span><i></i>{% if let Some(url) = cfg.organization_url %}<a href="{{ url }}">{{ cfg.organization }}</a>{% else %}{{ cfg.organization }}{% endif %}</span>
 {% if !username.is_empty() %}{% call form("logout","") %}<span><a href="/connections">@{{ username }} / MCP</a> <button>Sign out</button></span></form>
-{% else if discoverable %}<a href="/">Home</a>{% else if tab=="public" %}<span>Unlisted build</span>{% else %}<span>Account access</span>{% endif %}</div>
+{% else if discoverable %}<span><a href="/explore">Explore</a><a href="/dashboard">Dashboard</a></span>{% else if tab=="public" %}<span>Unlisted build</span>{% else %}<span>Account access</span>{% endif %}</div>
 <div class="mast"><div><h1><a href="/">{{ cfg.name }}</a></h1><p>{{ cfg.tagline }}</p></div>
 <figure><img src="/static/rack.svg" alt="Rack server with an extended drive tray"><figcaption>Fig. 01 / Reclaimed compute</figcaption></figure></div>
 {% if !username.is_empty() %}
@@ -49,7 +49,25 @@
 <a href="/acquisitions"{% if tab=="/acquisitions" %} aria-current="page"{% endif %}><b>03</b> Acquisitions <em>{{ data.bundles.len() }}</em></a></nav>{% endif %}
 </header>
 <main id="main">
-{% if tab=="profile" %}
+{% if tab=="/" || tab=="/explore" %}
+<section><div>
+<div class="section-head"><h2>{% if tab=="/" %}Recent builds{% else %}Explore{% endif %}</h2><span>Community catalogue</span></div>
+<form class="search" action="/explore" method="get"><label>Find a machine, builder or part<input type="search" name="q" maxlength="100" value="{{ search.query }}" placeholder="Try a CPU or motherboard model"></label><button>Search</button></form>
+{% for c in cards %}<a class="row" href="/@{{ c.handle }}/{{ c.slug }}"><small>@{{ c.handle }} / {{ c.stage }} / {{ c.units }} parts</small><h3>{{ c.name }} ↗</h3></a>{% else %}<article>{% if search.query.is_empty() %}No public builds yet. Publish a machine from your dashboard.{% else %}No matching builds. <a href="/explore">Clear search</a>{% endif %}</article>{% endfor %}
+{% if tab=="/" %}<a href="/explore">Browse all builds ↗</a>{% endif %}
+{% if !search.previous.is_empty() %}<a href="{{ search.previous }}">← Previous</a>{% endif %}
+{% if !search.next.is_empty() %}<a href="{{ search.next }}">Next →</a>{% endif %}
+</div>
+{% if tab=="/" %}
+<aside>{% if !csrf.is_empty() %}<h3>Sign in</h3>{% call form("login","") %}
+<label>Username<input name="username" required autocomplete="username"></label>
+<label>Password<input name="password" required type="password" autocomplete="current-password"></label>
+<button>Sign in</button>{% if cfg.registration %}<a href="/register">Create account ↗</a>{% endif %}</form>
+{% else %}<h3>My workbench</h3><a href="/dashboard">Manage builds ↗</a>{% endif %}
+</aside>{% endif %}</section>
+{% if !search.featured.is_empty() %}<section><div class="section-head"><h2>Featured hardware</h2><span>Most used in public builds</span></div>
+{% for (model,count) in search.featured %}<form class="hardware" method="get" action="/explore"><button class="quiet" name="q" value="{{ model }}">{{ count }} × {{ model }} ↗</button></form>{% endfor %}</section>{% endif %}
+{% else if tab=="profile" %}
 <section><div class="section-head"><h2>@{{ handle }}</h2><span>Public builds</span></div>
 {% for c in cards %}<a class="row" href="/@{{ c.handle }}/{{ c.slug }}"><small>{{ c.stage }} / {{ c.units }} parts</small><h3>{{ c.name }} ↗</h3></a>{% endfor %}</section>
 {% else if tab=="public" %}
@@ -75,7 +93,7 @@
 {% else %}<p>Disconnected. Keep this token private. It stays valid until revoked.</p>
 {% call form("issue_token","") %}<button>Generate token</button></form>{% endif %}</aside></section>
 {% else if tab=="/builds" %}
-<section><div><div class="section-head"><h2>Builds</h2><span>01 / Machines</span></div>
+<section><div><div class="section-head"><h2>Builds</h2><span><a href="/explore">Explore ↗</a></span></div>
 {% for b in data.builds %}<a class="row" href="/builds/{{ b.id }}"><small>{{ b.stage }} / {% if !b.slug.is_empty() %}Public{% else if b.share.is_empty() %}Private{% else %}Unlisted{% endif %}</small><h3>{{ b.name }} ↗</h3>{{ b.count }} parts</a>
 {% else %}<article><h3>No builds yet.</h3>Name your first machine, then assign parts from <a href="/inventory">inventory</a>.</article>{% endfor %}</div>
 <aside><h3>New build</h3>{% call build_form("add_build",build,"Create private build") %}</aside></section>

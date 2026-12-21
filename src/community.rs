@@ -72,15 +72,7 @@ pub fn cards(db: &Connection, handle: &str) -> Result<Vec<Card>> {
     );
     Ok(db
         .prepare(&sql)?
-        .query_map([handle], |r| {
-            Ok(Card {
-                handle: r.get(0)?,
-                slug: r.get(1)?,
-                name: r.get(2)?,
-                stage: r.get(3)?,
-                units: r.get(4)?,
-            })
-        })?
+        .query_map([handle], card)?
         .collect::<rusqlite::Result<_>>()?)
 }
 pub fn detail(db: &Connection, handle: &str, slug: &str) -> Result<Option<store::PublicBuild>> {
@@ -95,4 +87,76 @@ pub fn detail(db: &Connection, handle: &str, slug: &str) -> Result<Option<store:
         Some(t) => store::shared(db, &t),
         None => Ok(None),
     }
+}
+
+#[derive(Default)]
+pub struct Search {
+    pub query: String,
+    pub previous: String,
+    pub next: String,
+    pub featured: Vec<(String, i64)>,
+}
+impl Search {
+    pub fn browse(&mut self, db: &Connection, uri: &axum::http::Uri) -> Result<Vec<Card>> {
+        let home = uri.path() == "/";
+        let mut page = 1u32;
+        if !home {
+            for (key, v) in url::form_urlencoded::parse(uri.query().unwrap_or("").as_bytes()) {
+                match key.as_ref() {
+                    "q" => self.query = v.trim().chars().take(100).collect(),
+                    "page" => page = v.parse::<u32>().unwrap_or(1).clamp(1, 1_000_000),
+                    _ => {}
+                }
+            }
+        }
+        let limit = if home { 4 } else { 20 };
+        let sql=format!("SELECT u.username,p.slug,b.name,b.stage,
+            (SELECT count(*) FROM assignments WHERE owner=p.owner AND build=p.build)
+            {LISTED} AND (?1='' OR instr(lower(u.username||' '||b.name||' '||b.stage||' '||b.description),lower(?1))
+            OR EXISTS(SELECT 1 FROM assignments a JOIN items i ON i.owner=a.owner AND i.id=a.item
+                WHERE a.owner=p.owner AND a.build=p.build AND instr(lower(i.category||' '||i.model),lower(?1))))
+            ORDER BY p.published DESC,p.rowid DESC LIMIT ?2 OFFSET ?3");
+        let mut rows = db
+            .prepare(&sql)?
+            .query_map(params![self.query, limit + 1, (page - 1) * limit], card)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let link = |n: u32| {
+            format!(
+                "/explore?{}",
+                url::form_urlencoded::Serializer::new(String::new())
+                    .append_pair("q", &self.query)
+                    .append_pair("page", &n.to_string())
+                    .finish()
+            )
+        };
+        if page > 1 {
+            self.previous = link(page - 1);
+        }
+        if rows.len() > limit as usize {
+            rows.pop();
+            if !home {
+                self.next = link(page + 1);
+            }
+        }
+        if home {
+            let sql=format!("SELECT i.model,count(*) FROM assignments a JOIN items i ON i.owner=a.owner AND i.id=a.item
+                WHERE EXISTS(SELECT 1 {LISTED} AND p.owner=a.owner AND p.build=a.build)
+                GROUP BY i.model ORDER BY count(*) DESC,i.model LIMIT 5");
+            self.featured = db
+                .prepare(&sql)?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+        }
+        Ok(rows)
+    }
+}
+
+fn card(r: &rusqlite::Row<'_>) -> rusqlite::Result<Card> {
+    Ok(Card {
+        handle: r.get(0)?,
+        slug: r.get(1)?,
+        name: r.get(2)?,
+        stage: r.get(3)?,
+        units: r.get(4)?,
+    })
 }
