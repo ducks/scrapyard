@@ -101,6 +101,58 @@ def mcp_flow(a, b):
     assert not call(bob)["items"]
 
 
+def email_flow(mail):
+    def code():
+        return re.search(r"^([a-f0-9]{32})$", mail.read_text(), re.M)[1]
+
+    password = "synthetic password"
+    user = dict(username="casey", password=password)
+    a, b, other, reset = (Browser() for _ in range(4))
+    a.request("/register")
+    a.post("register", 422, **user)
+    address = "casey@example.test"
+    a.post("request_registration", email=address)
+    signup = code()
+    a.post("register", code=signup, **user)
+    assert address in a.request("/settings")
+    b.request("/register")
+    b.post("register", 422, username="other", password=password, code=signup)
+    b.post("login", **user)
+    assert "2 active sessions" in b.request("/settings")
+    a.post("other_sessions")
+    assert "Sign in" in b.request("/settings")
+    a.post("add_build", name="Demo", stage="Planning")
+    a.post("add_item", model="Own part", category="CPU", note="local note")
+    token = re.search(r'value="(sy_[0-9a-f]{64})"', a.post("issue_token"))[1]
+    data = a.post("export_account")
+    assert json.loads(data)["email"] == address
+    assert "local note" in data and "Demo" in data and "Studio" not in data
+    assert all(x not in data for x in (token, password, a.csrf, "password_hash"))
+    reset.request("/recover")
+    reset.post("request_reset", email=address)
+    new = "second synthetic password"
+    recovery = code()
+    reset.post("reset", password=new, code=recovery)
+    reset.post("reset", 422, password=password, code=recovery)
+    assert "Sign in" in a.request("/settings")
+    reset.post("login", 422, **user)
+    reset.post("login", username="casey", password=new)
+    assert "Generate token" in reset.request("/connections")
+    reset.post("change_password", password=new, new_password=password)
+    reset.post("login", **user)
+    reset.post("delete_account", 422, confirm="alice", password=password)
+    reset.post("delete_account", confirm="casey", password=password)
+    reset.post("login", 422, **user)
+    other.request("/")
+    other.post("login", username="alice", password="synthetic phrase")
+    other.post("attach_email", password="synthetic phrase", email="alice@example.test")
+    other.post("verify_email", code=code())
+    assert "alice@example.test" in other.request("/settings")
+    with sqlite3.connect(path) as check:
+        assert not check.execute("SELECT 1 FROM items WHERE model='Own part'").fetchone()
+        assert not check.execute("PRAGMA foreign_key_check").fetchall()
+
+
 def scenario():
     a, b = Browser(), Browser()
     local = origin.replace("127.0.0.1", "localhost")
@@ -213,9 +265,16 @@ with tempfile.TemporaryDirectory() as tmp:
         old.execute("PRAGMA user_version=1")
     assert subprocess.run([args[0], "--db", Path(tmp) / "legacy.sqlite3", "check"],
                           env=env, capture_output=True).returncode != 0
-    for closed in (False, True):
+    mail = Path(tmp) / "mail"
+    fake = Path(tmp) / "sendmail"
+    fake.write_text("#!" + sys.executable + "\nimport sys\nopen(" + repr(str(mail)) + ", 'w').write(sys.stdin.read())\n")
+    fake.chmod(0o700)
+    for mode in ("standard", "closed", "mail"):
+        closed = mode == "closed"
         config = Path(tmp) / "test.toml"
         settings = Path("config/scrapyard.toml").read_text()
+        if mode == "mail":
+            settings += f'\nsendmail = "{fake}"\n'
         config.write_text(settings.replace("registration = true", "registration = false") if closed else settings)
         proc = subprocess.Popen([*args, "--config", config, "serve", "--bind", bind, "--origin", origin], env=env)
         try:
@@ -227,7 +286,9 @@ with tempfile.TemporaryDirectory() as tmp:
                     break
                 except urllib.error.URLError:
                     time.sleep(.05)
-            if closed:
+            if mode == "mail":
+                email_flow(mail)
+            elif closed:
                 c = Browser()
                 assert "Create account" not in c.request("/")
                 c.post("register", 422, username="new", password="synthetic phrase")

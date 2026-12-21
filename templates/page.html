@@ -35,11 +35,11 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 {% if !discoverable %}<meta name="robots" content="noindex, nofollow">{% endif %}
 <meta name="theme-color" content="#101112">
-<title>{% if tab=="profile" %}@{{ handle }} / {% else if tab=="/explore" %}Explore / {% else if tab=="/" %}Hardware catalogue / {% else if tab=="/register" %}Create account / {% else if tab=="/builds" %}Builds / {% else if tab=="/inventory" %}Inventory / {% else if tab=="/acquisitions" %}Acquisitions / {% else if tab=="/connections" %}Connections / {% else if tab=="detail" %}{{ build.name }} / {% else if tab=="public" %}{{ public.name }} / {% endif %}{{ cfg.name }}</title>
+<title>{% if tab=="/settings" %}Settings / {% else if tab=="/recover" %}Recovery / {% else if tab=="profile" %}@{{ handle }} / {% else if tab=="/explore" %}Explore / {% else if tab=="/" %}Hardware catalogue / {% else if tab=="/register" %}Create account / {% else if tab=="/builds" %}Builds / {% else if tab=="/inventory" %}Inventory / {% else if tab=="/acquisitions" %}Acquisitions / {% else if tab=="/connections" %}Connections / {% else if tab=="detail" %}{{ build.name }} / {% else if tab=="public" %}{{ public.name }} / {% endif %}{{ cfg.name }}</title>
 <link rel="stylesheet" href="/static/style.css"><link rel="icon" href="/favicon.ico"></head>
 <body><a class="skip" href="#main">Skip to content</a>
 <header><div class="strip"><span><i></i>{% if let Some(url) = cfg.organization_url %}<a href="{{ url }}">{{ cfg.organization }}</a>{% else %}{{ cfg.organization }}{% endif %}</span>
-{% if !username.is_empty() %}{% call form("logout","") %}<span><a href="/connections">@{{ username }} / MCP</a> <button>Sign out</button></span></form>
+{% if !username.is_empty() %}{% call form("logout","") %}<span><a href="/settings">@{{ username }} / Settings</a> <button>Sign out</button></span></form>
 {% else if discoverable %}<span><a href="/explore">Explore</a><a href="/dashboard">Dashboard</a></span>{% else if tab=="public" %}<span>Unlisted build</span>{% else %}<span>Account access</span>{% endif %}</div>
 <div class="mast"><div><h1><a href="/">{{ cfg.name }}</a></h1><p>{{ cfg.tagline }}</p></div>
 <figure><img src="/static/rack.svg" alt="Rack server with an extended drive tray"><figcaption>Fig. 01 / Reclaimed compute</figcaption></figure></div>
@@ -63,6 +63,7 @@
 <label>Username<input name="username" required autocomplete="username"></label>
 <label>Password<input name="password" required type="password" autocomplete="current-password"></label>
 <button>Sign in</button>{% if cfg.registration %}<a href="/register">Create account ↗</a>{% endif %}</form>
+{% if cfg.sendmail.is_some() %}<p><a href="/recover">Forgot password?</a></p>{% endif %}
 {% else %}<h3>My workbench</h3><a href="/dashboard">Manage builds ↗</a>{% endif %}
 </aside>{% endif %}</section>
 {% if !search.featured.is_empty() %}<section><div class="section-head"><h2>Featured hardware</h2><span>Most used in public builds</span></div>
@@ -73,14 +74,38 @@
 {% else if tab=="public" %}
 <section><div class="section-head"><h2>{{ public.name }}</h2><span>{% if discoverable %}<a href="/@{{ public.handle }}">@{{ public.handle }}</a>{% else %}@{{ public.handle }}{% endif %} / {{ public.stage }}</span></div>
 <p>{{ public.description }}</p>{% for (category,model) in public.parts %}<article><small>{{ category }}</small><h3>{{ model }}</h3></article>{% else %}<p>No parts assigned.</p>{% endfor %}</section>
+{% else if tab=="/settings" %}
+<section><div><h2>Settings</h2><p>@{{ username }} / {{ account.sessions }} active sessions</p>
+<p><a href="/connections">Manage MCP token ↗</a></p>
+{% call form("other_sessions","") %}<button>Sign out other sessions</button></form>
+{% call form("export_account","") %}<p>Download your inventory, builds and acquisitions including private notes.</p><button>Download JSON</button></form>
+<details><summary>Change password</summary>
+{% call form("change_password","") %}<label>Current password<input type="password" required name="password" autocomplete="current-password"></label>
+<label>New password<input type="password" minlength="12" required name="new_password" autocomplete="new-password"></label>
+<p>This signs you out everywhere and revokes MCP access.</p><button>Change password</button></form></details>
+<details><summary>Delete account</summary>
+{% call form("delete_account","") %}<p>This permanently deletes your account, builds, parts, acquisitions and access tokens. Exported copies can remain elsewhere.</p>
+<label>Type your username<input required name="confirm"></label><label>Current password<input required type="password" autocomplete="current-password" name="password"></label><button>Permanently delete account</button></form></details>
+</div><aside><h3>Recovery email</h3>
+{% if !account.email.is_empty() %}Verified / {{ account.email }}
+{% else if cfg.sendmail.is_some() %}
+{% call form("attach_email","") %}<label>Email<input required type="email" name="email"></label>
+<label>Current password<input required type="password" name="password" autocomplete="current-password"></label><button>Send verification code</button></form>
+{% if notice %}<p>Check your email for a code if the address is available.</p>{% endif %}
+{% call form("verify_email","") %}<label>Code<input required name="code" autocomplete="one-time-code"></label><button>Verify address</button></form>
+{% else %}Email delivery is disabled on this installation.{% endif %}</aside></section>
 {% else if username.is_empty() %}
-<section><div><strong>01 / Secondhand hardware</strong><h2 class="lead">Build from<br>what you have.</h2>
-<p>Log a pickup, track each part and share the finished build.</p></div>
-<aside>{% if tab=="/register" %}<h3>Create account</h3>{% call form("register","") %}{% else %}<h3>Sign in</h3>{% call form("login","") %}{% endif %}
-<label>Username<input name="username" required autocomplete="username" minlength="3" maxlength="32"></label>
-<label>Password<input name="password" type="password" autocomplete="{% if tab=="/register" %}new{% else %}current{% endif %}-password" minlength="12" required></label>
-{% if tab=="/register" %}<small>Use at least 12 characters.</small><button>Create account</button><a href="/">Back to sign in</a>
-{% else %}<button>Sign in</button>{% if cfg.registration %}<a href="/register">Create account ↗</a>{% endif %}{% endif %}</form></aside></section>
+<section><div><h2>{% if tab=="/recover" %}Password recovery{% else %}Create account{% endif %}</h2>
+{% if cfg.sendmail.is_some() %}
+{% if tab=="/recover" %}{% call form("request_reset","") %}{% else %}{% call form("request_registration","") %}{% endif %}
+<label>Email<input type="email" required name="email" autocomplete="email"></label><button>Send email code</button></form>
+{% if notice %}<p>If the address is eligible, a code will arrive shortly. It expires in 15 minutes.</p>{% endif %}
+{% endif %}<p><a href="/">Back to sign in</a></p></div>
+<aside>{% if tab=="/recover" %}{% call form("reset","") %}{% else %}{% call form("register","") %}
+<label>Username<input name="username" required autocomplete="username" minlength="3" maxlength="32"></label>{% endif %}
+{% if cfg.sendmail.is_some() %}<label>Email code<input name="code" required autocomplete="one-time-code"></label>{% endif %}
+<label>New password<input type="password" name="password" required minlength="12" autocomplete="new-password"></label>
+<small>Use at least 12 characters.</small><button>{% if tab=="/recover" %}Reset password{% else %}Create account{% endif %}</button></form></aside></section>
 {% else if tab=="/connections" %}
 <section><div><strong>Account / {{ username }}</strong><h2 class="lead">Connect MCP</h2>
 <p>Let an assistant list build names and inventory labels, assign spare parts and create private builds with acquisitions. It cannot publish, delete or read private notes.</p>
