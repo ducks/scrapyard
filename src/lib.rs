@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod community;
 pub mod export;
 pub mod mcp;
 pub mod model;

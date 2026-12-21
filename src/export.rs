@@ -160,7 +160,10 @@ pub fn catalogue(cfg: &Config, user: &str, out: &Path) -> Result<()> {
         })
         .context("Unknown account")?;
     let mut entries = Vec::new();
-    let mut stmt=tx.prepare("SELECT b.id,b.share FROM builds b JOIN users u ON u.id=b.owner WHERE u.username=? AND b.share IS NOT NULL ORDER BY b.name COLLATE NOCASE,b.id")?;
+    let mut stmt = tx.prepare(&format!(
+        "SELECT b.id,b.share {} AND u.username=? ORDER BY b.name COLLATE NOCASE,b.id",
+        crate::community::LISTED
+    ))?;
     for row in stmt.query_map([&handle], |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
     })? {

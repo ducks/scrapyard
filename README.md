@@ -82,8 +82,7 @@ From the repository root, replace USERNAME with the account to publish.
     cargo run --locked -- export --user USERNAME --output ./public
 
 Open public/index.html to review the result. The command reads an existing SQLite
-database in one read-only transaction. It exports all builds with active share
-links for that account, including their descriptions, stages and assigned part
+database in one read-only transaction. It exports only builds marked public for that account, including their descriptions, stages and assigned part
 labels. It excludes unassigned parts, acquisition records, costs, notes, internal
 IDs, login credentials and live share tokens. Review all free text before publishing.
 

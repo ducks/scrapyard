@@ -137,6 +137,7 @@ pub struct Build {
     pub description: String,
     pub stage: String,
     pub share: String,
+    pub slug: String,
     pub count: i64,
 }
 #[derive(Default)]

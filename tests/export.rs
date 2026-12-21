@@ -12,6 +12,8 @@ fn catalogue_is_public_only_and_refreshable() -> anyhow::Result<()> {
     db.execute_batch("INSERT INTO users VALUES(1,'one','secret'),(2,'two','secret');
     INSERT INTO builds VALUES(1,'id1','../<script>','Planning','<script>','unlisted-token'),
     (1,'id2','personal','Planning','private',NULL),(2,'id3','unrelated','Planning','foreign','another-token');
+    INSERT INTO publications(owner,build,slug,listed) VALUES(1,'id1','example',1),(2,'id3','other',1);
+    INSERT INTO builds VALUES(1,'id4','link-only','Planning','hidden','old-link');
     INSERT INTO items VALUES(1,'unit','Example board','Motherboard',45678,'private note',NULL),
     (1,'loose','spare','Memory',NULL,'',NULL);
     INSERT INTO assignments VALUES(1,'unit','id1');")?;
@@ -49,6 +51,7 @@ fn catalogue_is_public_only_and_refreshable() -> anyhow::Result<()> {
         "unrelated",
         "foreign",
         "unlisted-token",
+        "link-only",
         "secret",
         "spare",
         "45678",
