@@ -160,6 +160,23 @@ def scenario():
     assert "Bench" in public and public.count("Example X99") == 2
     for forbidden in ("<script>", "internal only", "Bulk", "19.50", "140.00", part, a.csrf, "<form"):
         assert forbidden not in public
+    anon.request("/@alice",404)
+    b.post("publish",422,id=build)
+    assert "/@alice/bench" in a.post("publish", id=build)
+    assert "/@alice/bench" in anon.request("/@alice")
+    visible=anon.request("/@alice/bench")
+    assert "Example X99" in visible and "internal only" not in visible and "noindex" not in visible
+    anon.request("/@bob/bench",404)
+    a.post("add_build", name="Bench!", stage="Planning")
+    duplicate=key("builds")
+    assert "/@alice/bench-2" in a.post("publish",id=duplicate)
+    a.post("edit_build",id=duplicate,name="Different",stage="Planning")
+    assert "Different" in anon.request("/@alice/bench-2")
+    a.post("delete_build",id=duplicate)
+    anon.request("/@alice/bench-2",404)
+    a.post("share",id=build)
+    anon.request(link,404)
+    anon.request("/@alice/bench",404)
     a.post("unshare", id=build)
     anon.request(link, 404)
     a.post("detach", id=build, item=part)

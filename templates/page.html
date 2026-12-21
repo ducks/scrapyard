@@ -33,14 +33,14 @@
 {% endmacro %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
+{% if !discoverable %}<meta name="robots" content="noindex, nofollow">{% endif %}
 <meta name="theme-color" content="#101112">
-<title>{% if tab=="/" %}Sign in / {% else if tab=="/register" %}Create account / {% else if tab=="/builds" %}Builds / {% else if tab=="/inventory" %}Inventory / {% else if tab=="/acquisitions" %}Acquisitions / {% else if tab=="/connections" %}Connections / {% else if tab=="detail" %}{{ build.name }} / {% else if tab=="public" %}{{ public.name }} / {% endif %}{{ cfg.name }}</title>
+<title>{% if tab=="profile" %}@{{ handle }} / {% else if tab=="/" %}Sign in / {% else if tab=="/register" %}Create account / {% else if tab=="/builds" %}Builds / {% else if tab=="/inventory" %}Inventory / {% else if tab=="/acquisitions" %}Acquisitions / {% else if tab=="/connections" %}Connections / {% else if tab=="detail" %}{{ build.name }} / {% else if tab=="public" %}{{ public.name }} / {% endif %}{{ cfg.name }}</title>
 <link rel="stylesheet" href="/static/style.css"><link rel="icon" href="/favicon.ico"></head>
 <body><a class="skip" href="#main">Skip to content</a>
 <header><div class="strip"><span><i></i>{% if let Some(url) = cfg.organization_url %}<a href="{{ url }}">{{ cfg.organization }}</a>{% else %}{{ cfg.organization }}{% endif %}</span>
 {% if !username.is_empty() %}{% call form("logout","") %}<span><a href="/connections">@{{ username }} / MCP</a> <button>Sign out</button></span></form>
-{% else if tab=="public" %}<span>Public build</span>{% else %}<span>Account access</span>{% endif %}</div>
+{% else if discoverable %}<a href="/">Home</a>{% else if tab=="public" %}<span>Unlisted build</span>{% else %}<span>Account access</span>{% endif %}</div>
 <div class="mast"><div><h1><a href="/">{{ cfg.name }}</a></h1><p>{{ cfg.tagline }}</p></div>
 <figure><img src="/static/rack.svg" alt="Rack server with an extended drive tray"><figcaption>Fig. 01 / Reclaimed compute</figcaption></figure></div>
 {% if !username.is_empty() %}
@@ -49,8 +49,11 @@
 <a href="/acquisitions"{% if tab=="/acquisitions" %} aria-current="page"{% endif %}><b>03</b> Acquisitions <em>{{ data.bundles.len() }}</em></a></nav>{% endif %}
 </header>
 <main id="main">
-{% if tab=="public" %}
-<section><div class="section-head"><h2>{{ public.name }}</h2><span>@{{ public.handle }} / {{ public.stage }}</span></div>
+{% if tab=="profile" %}
+<section><div class="section-head"><h2>@{{ handle }}</h2><span>Public builds</span></div>
+{% for c in cards %}<a class="row" href="/@{{ c.handle }}/{{ c.slug }}"><small>{{ c.stage }} / {{ c.units }} parts</small><h3>{{ c.name }} ↗</h3></a>{% endfor %}</section>
+{% else if tab=="public" %}
+<section><div class="section-head"><h2>{{ public.name }}</h2><span>{% if discoverable %}<a href="/@{{ public.handle }}">@{{ public.handle }}</a>{% else %}@{{ public.handle }}{% endif %} / {{ public.stage }}</span></div>
 <p>{{ public.description }}</p>{% for (category,model) in public.parts %}<article><small>{{ category }}</small><h3>{{ model }}</h3></article>{% else %}<p>No parts assigned.</p>{% endfor %}</section>
 {% else if username.is_empty() %}
 <section><div><strong>01 / Secondhand hardware</strong><h2 class="lead">Build from<br>what you have.</h2>
@@ -73,7 +76,7 @@
 {% call form("issue_token","") %}<button>Generate token</button></form>{% endif %}</aside></section>
 {% else if tab=="/builds" %}
 <section><div><div class="section-head"><h2>Builds</h2><span>01 / Machines</span></div>
-{% for b in data.builds %}<a class="row" href="/builds/{{ b.id }}"><small>{{ b.stage }} / {% if b.share.is_empty() %}Private{% else %}Shared{% endif %}</small><h3>{{ b.name }} ↗</h3>{{ b.count }} parts</a>
+{% for b in data.builds %}<a class="row" href="/builds/{{ b.id }}"><small>{{ b.stage }} / {% if !b.slug.is_empty() %}Public{% else if b.share.is_empty() %}Private{% else %}Unlisted{% endif %}</small><h3>{{ b.name }} ↗</h3>{{ b.count }} parts</a>
 {% else %}<article><h3>No builds yet.</h3>Name your first machine, then assign parts from <a href="/inventory">inventory</a>.</article>{% endfor %}</div>
 <aside><h3>New build</h3>{% call build_form("add_build",build,"Create private build") %}</aside></section>
 {% else if tab=="/inventory" %}
@@ -100,11 +103,22 @@
 {% if build.count>0 %}<p>Individual prices / {{ priced }} of {{ build.count }} parts · <strong>{% if priced==0 %}Unknown{% else %}{{ cfg.currency }} {{ subtotal }}{% endif %}</strong></p><small>Excludes bundle totals and unknown prices.</small>{% endif %}
 <article>{% if data.has_spares() %}{% call form("assign",build.id) %}<label>Available inventory<select name="item" required><option value="">Choose a part</option>{% for i in data.items %}{% if i.build.is_empty() %}<option value="{{ i.id }}">{{ i.model }} / #{{ i.id.get(..6).unwrap_or("") }}</option>{% endif %}{% endfor %}</select></label>
 <button>Assign part</button><a href="/inventory">Add hardware ↗</a></form>{% else %}<h3>No spare parts available.</h3><a href="/inventory">Add hardware to inventory ↗</a>{% endif %}</article></div>
-<aside><h3>{% if build.share.is_empty() %}Private build{% else %}Shared build{% endif %}</h3>
-<p>Anyone with the link can see your handle, build name, stage, description and current part labels. Prices and notes stay private.</p>
-{% if build.share.is_empty() %}{% call form("share",build.id) %}<button>Create share link</button></form>
-{% else %}<a href="/share/{{ build.share }}">Open shared page ↗</a>
-{% call form("unshare",build.id) %}<label>Share link<input readonly value="{{ cfg.origin }}/share/{{ build.share }}"></label><button>Revoke link</button></form>{% endif %}
+<aside><h3>{% if !build.slug.is_empty() %}Public{% else if build.share.is_empty() %}Private{% else %}Unlisted{% endif %} build</h3>
+<p>Sharing shows your handle, name, stage, description and current part labels. Prices and notes stay private.</p>
+{% if !build.slug.is_empty() %}
+<a href="/@{{ username }}/{{ build.slug }}">Open public build ↗</a>
+<label>Public URL<input readonly value="{{ cfg.origin }}/@{{ username }}/{{ build.slug }}"></label>
+{% else %}
+<small>Public builds appear on your profile, in search and in exports.</small>
+{% call form("publish",build.id) %}<button>Make public</button></form>
+{% endif %}
+{% if build.share.is_empty() || !build.slug.is_empty() %}
+{% call form("share",build.id) %}<button class="quiet">Create unlisted link</button></form>
+{% else %}
+<a href="/share/{{ build.share }}">Open shared page ↗</a>
+<label>Unlisted link<input readonly value="{{ cfg.origin }}/share/{{ build.share }}"></label>
+{% endif %}
+{% if !build.share.is_empty() %}{% call form("unshare",build.id) %}<button>Make private</button></form>{% endif %}
 <details><summary>Edit build</summary>{% call build_form("edit_build",build,"Save changes") %}</details>
 <small>Deleting a build keeps its hardware in inventory.</small>{% call delete("delete_build",build.id,"build") %}</aside></section>
 {% endif %}

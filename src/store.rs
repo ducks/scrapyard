@@ -28,11 +28,12 @@ pub fn init(cfg: &Config) -> Result<()> {
         _ => anyhow::bail!("Expected a Scrapyard accounts database or an empty file"),
     }
     tx.execute_batch(include_str!("../migrations/002_mcp.sql"))?;
+    tx.execute_batch(include_str!("../migrations/003_profiles.sql"))?;
     tx.commit()?;
     Ok(())
 }
 pub fn workspace(db: &Connection, user: i64) -> Result<Workspace> {
-    let builds=db.prepare("SELECT b.id,name,description,stage,ifnull(share,''),count(item) FROM builds b LEFT JOIN assignments a ON a.owner=b.owner AND a.build=b.id WHERE b.owner=? GROUP BY b.id ORDER BY b.rowid DESC")?.query_map([user],|r|Ok(Build{id:r.get(0)?,name:r.get(1)?,description:r.get(2)?,stage:r.get(3)?,share:r.get(4)?,count:r.get(5)?}))?.collect::<rusqlite::Result<_>>()?;
+    let builds=db.prepare("SELECT b.id,name,description,stage,ifnull(share,''),count(item),ifnull(p.slug,'') FROM builds b LEFT JOIN publications p ON p.owner=b.owner AND p.build=b.id AND p.listed=1 LEFT JOIN assignments a ON a.owner=b.owner AND a.build=b.id WHERE b.owner=? GROUP BY b.id ORDER BY b.rowid DESC")?.query_map([user],|r|Ok(Build{id:r.get(0)?,name:r.get(1)?,description:r.get(2)?,stage:r.get(3)?,share:r.get(4)?,count:r.get(5)?,slug:r.get(6)?}))?.collect::<rusqlite::Result<_>>()?;
     let items=db.prepare("SELECT i.id,model,category,i.note,i.cost,ifnull(a.build,''),ifnull(b.name,''),ifnull(i.acquisition,''),ifnull(p.name,'') FROM items i LEFT JOIN assignments a ON a.owner=i.owner AND a.item=i.id LEFT JOIN builds b ON b.owner=i.owner AND b.id=a.build LEFT JOIN acquisitions p ON p.owner=i.owner AND p.id=i.acquisition WHERE i.owner=? ORDER BY i.rowid DESC")?.query_map([user],|r|Ok(Item{id:r.get(0)?,model:r.get(1)?,category:r.get(2)?,note:r.get(3)?,cost:amount(r.get(4)?),build:r.get(5)?,machine:r.get(6)?,acquisition:r.get(7)?,bundle:r.get(8)?}))?.collect::<rusqlite::Result<_>>()?;
     let bundles=db.prepare("SELECT p.id,name,p.cost,p.note,count(i.id) FROM acquisitions p LEFT JOIN items i ON p.owner=i.owner AND i.acquisition=p.id WHERE p.owner=? GROUP BY p.id ORDER BY p.rowid DESC")?.query_map([user],|r|Ok(Purchase{id:r.get(0)?,name:r.get(1)?,cost:amount(r.get(2)?),note:r.get(3)?,count:r.get(4)?}))?.collect::<rusqlite::Result<_>>()?;
     Ok(Workspace {
@@ -89,8 +90,7 @@ require(!name.is_empty()&&STAGES.contains(&stage),"Choose a name and build stage
 if action=="add_build"{dest=format!("/builds/{new}");db.execute("INSERT INTO builds(owner,id,name,stage,description) VALUES(?,?,?,?,?)",params![user,new,name,stage,description])?}
 else{db.execute("UPDATE builds SET name=?,stage=?,description=? WHERE owner=? AND id=?",params![name,stage,description,user,key])?}}
 "delete_build"=>{dest="/builds".into();db.execute("DELETE FROM builds WHERE owner=? AND id=?",params![user,key])?}
-"share"=>db.execute("UPDATE builds SET share=? WHERE owner=? AND id=? AND share IS NULL",params![new,user,key])?,
-"unshare"=>db.execute("UPDATE builds SET share=NULL WHERE owner=? AND id=?",params![user,key])?,
+"publish"|"share"|"unshare"=>crate::community::visibility(db,user,key,action)?,
 "assign"=>db.execute("INSERT OR IGNORE INTO assignments SELECT i.owner,i.id,b.id FROM items i JOIN builds b ON b.owner=i.owner WHERE i.owner=? AND i.id=? AND b.id=?",params![user,item,key])?,
 "detach"=>db.execute("DELETE FROM assignments WHERE owner=? AND item=? AND build=?",params![user,item,key])?,
 "add_bundle"|"edit_bundle"=>{dest="/acquisitions".into();require(!name.is_empty(),"Enter an acquisition name.")?;

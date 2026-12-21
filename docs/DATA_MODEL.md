@@ -13,3 +13,9 @@ store a digest of the browser secret, a CSRF token and the account reference.
 
 The additive mcp_tokens table stores one token digest per account. Only the
 issuance response contains the original token. Removing the row revokes access.
+
+Profile listings are opt-in. Existing share links are unlisted on upgrade.
+Public builds have a unique slug within their owner, retained across renames
+and visibility changes. Switching to unlisted rotates the link. Making a
+build private clears the link and hides its profile entry. Exports include
+only listed builds. Re-export and redeploy to remove an old static snapshot.

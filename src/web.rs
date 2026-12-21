@@ -30,6 +30,9 @@ struct Page<'a> {
     subtotal: String,
     priced: usize,
     connected: bool,
+    discoverable: bool,
+    cards: Vec<crate::community::Card>,
+    handle: String,
 }
 pub fn app(cfg: Config) -> Result<Router> {
     let font = cfg
@@ -43,7 +46,7 @@ pub fn app(cfg: Config) -> Result<Router> {
     let alias = canonical
         .strip_prefix("http://127.0.0.1")
         .map(|port| format!("localhost{port}"));
-    Ok(Router::new().route("/mcp",post(crate::mcp::endpoint)).route("/connections",get(view)).route("/",get(view)).route("/register",get(view)).route("/builds",get(view)).route("/builds/{id}",get(view)).route("/inventory",get(view)).route("/acquisitions",get(view)).route("/share/{id}",get(view)).route("/action",post(change))
+    Ok(Router::new().route("/{handle}",get(view)).route("/{handle}/{slug}",get(view)).route("/mcp",post(crate::mcp::endpoint)).route("/connections",get(view)).route("/",get(view)).route("/register",get(view)).route("/builds",get(view)).route("/builds/{id}",get(view)).route("/inventory",get(view)).route("/acquisitions",get(view)).route("/share/{id}",get(view)).route("/action",post(change))
 .route("/static/{file}",get(asset)).route("/favicon.ico",get(||async{asset(Path("mark.svg".into())).await}))
 .route("/static/display.woff2",get(move||async move{match font{Some(bytes)=>([(header::CONTENT_TYPE,"font/woff2")],bytes).into_response(),None=>StatusCode::NOT_FOUND.into_response()}}))
 .layer(DefaultBodyLimit::max(65536))
@@ -57,8 +60,10 @@ let redirect = if matches!(*req.method(), axum::http::Method::GET | axum::http::
 async move{
 if let Some(r)=redirect{return r.into_response()}
 if !valid{return StatusCode::BAD_REQUEST.into_response()}
+let index=req.uri().path().starts_with("/@");
 let mut res=next.run(req).await;
-for (key,val) in [("content-security-policy","default-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"),("cache-control","no-store"),("x-content-type-options","nosniff"),("referrer-policy","same-origin"),("x-robots-tag","noindex")]{res.headers_mut().insert(key,header::HeaderValue::from_static(val));}res}
+if !index || !res.status().is_success(){res.headers_mut().insert("x-robots-tag",header::HeaderValue::from_static("noindex"));}
+for (key,val) in [("content-security-policy","default-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"),("cache-control","no-store"),("x-content-type-options","nosniff"),("referrer-policy","same-origin")]{res.headers_mut().insert(key,header::HeaderValue::from_static(val));}res}
 })).with_state(Arc::new(cfg)))
 }
 async fn asset(Path(file): Path<String>) -> Response {
@@ -126,13 +131,38 @@ async fn view(State(cfg): State<App>, uri: Uri, h: HeaderMap) -> Response {
             subtotal: String::new(),
             priced: 0,
             connected: false,
+            discoverable: false,
+            cards: vec![],
+            handle: String::new(),
         };
-        if let Some(token) = path.strip_prefix("/share/") {
+        if let Some(profile) = path.strip_prefix("/@") {
+            p.discoverable = true;
+            if let Some((handle, slug)) = profile.split_once('/') {
+                let Some(build) = crate::community::detail(&tx, handle, slug)? else {
+                    return Ok(StatusCode::NOT_FOUND.into_response());
+                };
+                p.tab = "public";
+                p.public = build;
+            } else {
+                p.cards = crate::community::cards(&tx, profile)?;
+                if p.cards.is_empty() {
+                    return Ok(StatusCode::NOT_FOUND.into_response());
+                }
+                p.handle = profile.to_ascii_lowercase();
+                p.tab = "profile";
+            }
+        } else if let Some(token) = path.strip_prefix("/share/") {
             let Some(public) = store::shared(&tx, token)? else {
                 return Ok(StatusCode::NOT_FOUND.into_response());
             };
             p.tab = "public";
             p.public = public;
+        } else if !matches!(
+            path,
+            "/" | "/connections" | "/register" | "/builds" | "/inventory" | "/acquisitions"
+        ) && !path.starts_with("/builds/")
+        {
+            return Ok(StatusCode::NOT_FOUND.into_response());
         } else if let Some(s) = auth::lookup(&tx, cookie(&h, "sy_session"))? {
             if matches!(path, "/" | "/register") {
                 return Ok(Redirect::to("/builds").into_response());
