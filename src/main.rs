@@ -39,10 +39,26 @@ async fn main() -> anyhow::Result<()> {
         store::init(&cfg)?;
         let listener = tokio::net::TcpListener::bind(&cfg.bind).await?;
         println!("{} {}", cfg.name, cfg.origin);
-        axum::serve(listener, web::app(cfg)?).await?;
+        axum::serve(
+            listener,
+            web::app(cfg)?.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .with_graceful_shutdown(shutdown())
+        .await?;
     } else {
         cfg.validate()?;
-        store::init(&cfg)?
+        store::ready(&cfg, true)?
     }
     Ok(())
+}
+
+async fn shutdown() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut term = signal(SignalKind::terminate()).expect("Install SIGTERM handler");
+        tokio::select! {_ = tokio::signal::ctrl_c()=>(), _=term.recv()=>()}
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
 }

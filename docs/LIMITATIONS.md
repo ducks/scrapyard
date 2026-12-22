@@ -1,14 +1,17 @@
-# Preview boundaries
+# Operating limits
 
-Use on a trusted local machine. Before opening registration on the internet, add
-login and signup throttling, account recovery and abuse controls. Arrange TLS,
-backup restoration tests and monitoring. This preview has no password reset or
-account administration UI. Sessions have a fixed lifetime.
+Use a single application process with persistent SQLite storage. The in-memory
+rate limiter resets on restart. Large workspaces load all of one owner's items
+on private pages. Set quotas for the expected audience and measure load
+before increasing them. This release supports personal workspaces only.
 
-The application loads the owner's entire inventory per page. Prices use one
-two-decimal currency per database. Bundle costs remain on the acquisition.
-Model labels are entered manually. No compatibility or condition is inferred.
+Email verification and recovery require a configured sendmail-compatible
+transport. Accounts created before mail was enabled must attach an address
+under Settings. No external mail, DNS or hosting account is provisioned by
+the application. Moderation and account changes affect the live application.
+Previously published static exports, backups and repository history require
+independent management.
 
-Legacy inventory import, procurement history, compatibility checks
-and public discovery are outside this preview. Keep the original installation for
-those workflows. Sharing grants link access until revocation or deletion.
+Prices use one two-decimal currency per database. The app records bundle costs
+on acquisitions. Compatibility checks and legacy workbench imports are outside
+the current app.

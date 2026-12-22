@@ -52,6 +52,8 @@ pub struct Config {
     pub currency: String,
     pub registration: bool,
     #[serde(default)]
+    pub limits: crate::guard::Limits,
+    #[serde(default)]
     pub invite_only: bool,
     #[serde(default)]
     pub quotas: crate::admin::Quotas,
@@ -62,6 +64,26 @@ pub struct Config {
 }
 impl Config {
     pub fn validate(&self) -> Result<()> {
+        ensure!(
+            (1..=86400).contains(&self.limits.window_seconds)
+                && self.limits.posts_per_ip > 0
+                && self.limits.auth_per_ip > 0
+                && self.limits.auth_per_identity > 0,
+            "Invalid request limits"
+        );
+        ensure!(
+            !self.name.chars().any(char::is_control),
+            "Invalid mail header"
+        );
+        if self.limits.trust_loopback_proxy {
+            ensure!(
+                self.bind
+                    .parse::<std::net::SocketAddr>()?
+                    .ip()
+                    .is_loopback(),
+                "Trusted proxy requires a loopback listener"
+            );
+        }
         if let Some(base) = &self.catalogue_url {
             let u = url::Url::parse(base)?;
             ensure!(

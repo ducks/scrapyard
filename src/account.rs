@@ -92,7 +92,17 @@ pub fn send(
         cfg.name, cfg.origin
     );
     drop(input);
-    let status = child.wait()?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            break child.wait()?;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    };
     if sent.is_err() || !status.success() {
         db.execute("DELETE FROM challenges WHERE digest=?", [digest(&code)])?;
         anyhow::bail!("Mail transport failed")

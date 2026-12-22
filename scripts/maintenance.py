@@ -63,7 +63,7 @@ def release():
         stage = Path(temp) / name
         stage.mkdir()
         shutil.copy2(binary, stage / "scrapyard")
-        for item in ["config", "docs", "static/fonts/OFL.txt", "README.md", "LICENSE", "RELEASE.md", "CHANGELOG.md"]:
+        for item in ["config", "docs", "scripts/backup.py", "static/fonts/OFL.txt", "README.md", "LICENSE", "RELEASE.md", "CHANGELOG.md"]:
             src = ROOT / item
             if src.is_dir(): shutil.copytree(src, stage / item, ignore=shutil.ignore_patterns("export.woff2"))
             else: shutil.copy2(src, stage / src.name)

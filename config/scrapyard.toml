@@ -18,3 +18,10 @@ categories = ["Motherboard", "CPU", "Memory", "GPU", "Storage", "Power supply", 
 builds = 100
 items = 2000
 acquisitions = 500
+
+[limits]
+window_seconds = 300
+auth_per_ip = 40
+auth_per_identity = 12
+posts_per_ip = 300
+trust_loopback_proxy = false
