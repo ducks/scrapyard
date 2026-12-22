@@ -1,0 +1,30 @@
+<section><div><h2>Administration</h2>
+<h3>Reports</h3>
+{% for (owner,slug,title,reason,reporter) in panel.reports %}
+<article><a href="/@{{ owner }}/{{ slug }}">@{{ owner }} / {{ title }}</a>
+<p>@{{ reporter }} reported this build</p><p>{{ reason }}</p>
+{% call form("admin_hide",owner) %}<input type="hidden" name="slug" value="{{ slug }}"><button>Hide build</button></form>
+{% call form("admin_dismiss",owner) %}<input type="hidden" name="slug" value="{{ slug }}"><button>Dismiss reports</button></form></article>
+{% else %}<p>No open reports.</p>{% endfor %}
+{% for (owner,slug,title) in panel.hidden %}
+<article>Hidden / @{{ owner }} / {{ title }}
+{% call form("admin_release",owner) %}<input type="hidden" name="slug" value="{{ slug }}"><button>Allow sharing again</button></form></article>
+{% endfor %}
+<h3>Accounts</h3>
+{% for (user,admin,suspended,items,builds) in panel.users %}
+<details><summary>@{{ user }} · {% if admin %}Administrator{% else if suspended %}Suspended{% else %}Member{% endif %}</summary>
+<p>{{ items }} parts / {{ builds }} builds</p>
+{% if user.as_str()!=username.as_str() %}
+{% if suspended %}{% call form("admin_restore",user) %}<button>Restore access</button></form>
+{% else if admin %}{% call form("admin_demote",user) %}<button>Remove administrator role</button></form>
+{% else %}
+{% call form("admin_suspend",user) %}<p>Suspension revokes access and makes all builds private.</p><button>Suspend account</button></form>
+{% call form("admin_promote",user) %}<button class="quiet">Grant administrator role</button></form>
+{% endif %}{% endif %}</details>
+{% endfor %}</div>
+<aside><h3>Registration</h3>
+{% if !cfg.registration %}Closed{% else if cfg.invite_only %}Invitation required{% else %}Open{% endif %}
+<p>{{ panel.invites }} active invitations</p>
+{% call form("admin_invite","") %}<button>Create invitation</button></form>
+{% call form("admin_revoke_invites","") %}<button class="quiet">Revoke all invitations</button></form>
+<p>Per account / {{ cfg.quotas.items }} parts, {{ cfg.quotas.builds }} builds, {{ cfg.quotas.acquisitions }} acquisitions.</p></aside></section>

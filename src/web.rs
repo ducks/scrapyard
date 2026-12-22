@@ -30,6 +30,9 @@ struct Page<'a> {
     subtotal: String,
     priced: usize,
     connected: bool,
+    admin: bool,
+    panel: crate::admin::Panel,
+    slug: String,
     account: crate::account::Settings,
     notice: bool,
     discoverable: bool,
@@ -49,7 +52,7 @@ pub fn app(cfg: Config) -> Result<Router> {
     let alias = canonical
         .strip_prefix("http://127.0.0.1")
         .map(|port| format!("localhost{port}"));
-    Ok(Router::new().route("/settings",get(view)).route("/recover",get(view)).route("/dashboard",get(view)).route("/explore",get(view)).route("/{handle}",get(view)).route("/{handle}/{slug}",get(view)).route("/mcp",post(crate::mcp::endpoint)).route("/connections",get(view)).route("/",get(view)).route("/register",get(view)).route("/builds",get(view)).route("/builds/{id}",get(view)).route("/inventory",get(view)).route("/acquisitions",get(view)).route("/share/{id}",get(view)).route("/action",post(change))
+    Ok(Router::new().route("/admin",get(view)).route("/settings",get(view)).route("/recover",get(view)).route("/dashboard",get(view)).route("/explore",get(view)).route("/{handle}",get(view)).route("/{handle}/{slug}",get(view)).route("/mcp",post(crate::mcp::endpoint)).route("/connections",get(view)).route("/",get(view)).route("/register",get(view)).route("/builds",get(view)).route("/builds/{id}",get(view)).route("/inventory",get(view)).route("/acquisitions",get(view)).route("/share/{id}",get(view)).route("/action",post(change))
 .route("/static/{file}",get(asset)).route("/favicon.ico",get(||async{asset(Path("mark.svg".into())).await}))
 .route("/static/display.woff2",get(move||async move{match font{Some(bytes)=>([(header::CONTENT_TYPE,"font/woff2")],bytes).into_response(),None=>StatusCode::NOT_FOUND.into_response()}}))
 .layer(DefaultBodyLimit::max(65536))
@@ -134,6 +137,9 @@ async fn view(State(cfg): State<App>, uri: Uri, h: HeaderMap) -> Response {
             subtotal: String::new(),
             priced: 0,
             connected: false,
+            admin: false,
+            panel: Default::default(),
+            slug: String::new(),
             account: Default::default(),
             notice: uri.query() == Some("sent"),
             discoverable: false,
@@ -161,6 +167,12 @@ async fn view(State(cfg): State<App>, uri: Uri, h: HeaderMap) -> Response {
                 };
                 p.tab = "public";
                 p.public = build;
+                p.slug = slug.into();
+                if let Some(s) = auth::lookup(&tx, cookie(&h, "sy_session"))?
+                    && s.username != p.public.handle
+                {
+                    p.csrf = s.csrf;
+                }
             } else {
                 p.cards = crate::community::cards(&tx, profile)?;
                 if p.cards.is_empty() {
@@ -177,7 +189,8 @@ async fn view(State(cfg): State<App>, uri: Uri, h: HeaderMap) -> Response {
             p.public = public;
         } else if !matches!(
             path,
-            "/settings"
+            "/admin"
+                | "/settings"
                 | "/recover"
                 | "/dashboard"
                 | "/connections"
@@ -197,6 +210,13 @@ async fn view(State(cfg): State<App>, uri: Uri, h: HeaderMap) -> Response {
             }
             if path == "/settings" {
                 p.account = crate::account::settings(&tx, s.owner)?;
+            }
+            p.admin = crate::admin::is_admin(&tx, s.owner)?;
+            if path == "/admin" {
+                if !p.admin {
+                    return Ok(StatusCode::FORBIDDEN.into_response());
+                }
+                p.panel = crate::admin::panel(&tx)?;
             }
             p.username = s.username;
             p.csrf = s.csrf;
@@ -286,7 +306,19 @@ async fn change(State(cfg): State<App>, h: HeaderMap, axum::Form(f): axum::Form<
         if matches!(action,"attach_email"|"delete_account"|"change_password"){
             auth::confirm(&tx,&s.username,&f)?;
         }
-        let res = if action=="export_account"{
+        let res = if action=="report"{
+            crate::admin::report(&tx,s.owner,&f)?;
+            Redirect::to("/dashboard?reported").into_response()
+        }else if action.starts_with("admin_"){
+            if !crate::admin::is_admin(&tx,s.owner)?{return Ok(StatusCode::FORBIDDEN.into_response())}
+            if action=="admin_invite"{
+                let code=crate::admin::invite(&tx,s.owner)?;
+                Html(format!(r#"<!doctype html><title>Invitation</title><link rel="stylesheet" href="/static/style.css"><section><h2>Invitation</h2><label>Single use / expires in seven days<input readonly value="{code}"></label><a href="/admin">Return to administration</a></section>"#)).into_response()
+            }else{
+                crate::admin::manage(&tx,s.owner,&f)?;
+                Redirect::to("/admin").into_response()
+            }
+        }else if action=="export_account"{
             ([(header::CONTENT_TYPE,"application/json"),(header::CONTENT_DISPOSITION,"attachment; filename=scrapyard-account.json")],crate::account::export(&tx,&cfg,&s)?).into_response()
         }else if action=="attach_email"{
             crate::account::send(&tx,&cfg,&f,"attach",Some(s.owner))?;

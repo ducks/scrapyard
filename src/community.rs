@@ -4,6 +4,16 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 /// Called in the same immediate transaction as the token change.
 pub fn visibility(db: &Connection, user: i64, key: &str, action: &str) -> Result<usize> {
+    if action != "unshare" {
+        require(
+            !db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM hidden WHERE owner=? AND build=?)",
+                params![user, key],
+                |r| r.get::<_, bool>(0),
+            )?,
+            "Sharing disabled by a moderator.",
+        )?;
+    }
     let Some((name, existing)) = db
         .query_row(
             "SELECT name,share FROM builds WHERE owner=? AND id=?",
