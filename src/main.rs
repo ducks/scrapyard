@@ -7,6 +7,20 @@ async fn main() -> anyhow::Result<()> {
     if let Some(db) = args.db {
         cfg.database = db
     }
+    if let Command::Bootstrap { user } = args.command {
+        cfg.validate()?;
+        store::init(&cfg)?;
+        let mut password = String::new();
+        std::io::stdin().read_line(&mut password)?;
+        let form = Form::from([
+            (
+                "password".into(),
+                password.trim_end_matches(['\n', '\r']).into(),
+            ),
+            ("username".into(), user),
+        ]);
+        return scrapyard::auth::bootstrap(&mut store::open(&cfg)?, &form);
+    }
     if let Command::Promote { user } = args.command {
         cfg.validate()?;
         store::init(&cfg)?;

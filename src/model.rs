@@ -23,6 +23,11 @@ pub enum Command {
         origin: Option<String>,
     },
     Check,
+    /// Create the first administrator with a password read from standard input.
+    Bootstrap {
+        #[arg(long)]
+        user: String,
+    },
     /// Grant administrative privileges to an existing account.
     Promote {
         #[arg(long)]

@@ -60,7 +60,7 @@ pub fn confirm(db: &Connection, username: &str, f: &Form) -> Result<String> {
     )?;
     Ok(hash)
 }
-pub fn authenticate(db: &mut Connection, cfg: &Config, f: &Form, register: bool) -> Result<String> {
+fn handle(f: &Form) -> Result<String> {
     let username = value(f, "username").to_ascii_lowercase();
     require(
         (3..=32).contains(&username.len())
@@ -69,6 +69,19 @@ pub fn authenticate(db: &mut Connection, cfg: &Config, f: &Form, register: bool)
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'),
         "Use 3–32 letters, digits, underscores or hyphens.",
     )?;
+    Ok(username)
+}
+pub fn bootstrap(db: &mut Connection, f: &Form) -> Result<()> {
+    let name = handle(f)?;
+    let hash = password_hash(f)?;
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    require(tx.execute("INSERT INTO users(username,password_hash) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM users)",params![name,hash])?==1,"Bootstrap requires an empty installation.")?;
+    crate::admin::promote(&tx, &name)?;
+    tx.commit()?;
+    Ok(())
+}
+pub fn authenticate(db: &mut Connection, cfg: &Config, f: &Form, register: bool) -> Result<String> {
+    let username = handle(f)?;
     let hash = if register {
         require(cfg.registration, "Registration is closed.")?;
         password_hash(f)?
