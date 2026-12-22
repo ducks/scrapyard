@@ -104,3 +104,20 @@ path relative to the working directory. The supplied preview was rendered
 from templates/preview.html at that viewport with the licensed webfont.
 Update the image when changing the brand or domain. Omit both options for
 a local-only export. Publish preview.png with the other static assets.
+
+## Membership and moderation
+
+Use the local operator CLI to bootstrap an administrator after creating their
+account. Confirm the username belongs to the intended person.
+
+    scrapyard --db accounts.sqlite3 promote --user USERNAME
+
+Open /settings and then /admin. Configure registration = true and invite_only =
+true for an invite-only beta. Invitations expire in seven days and are consumed
+on successful signup. Registration false disables all new signups. Configure
+sendmail for verified signup and recovery. Administrators can suspend members,
+grant or remove admin rights and resolve reports. Suspension clears sharing,
+sessions and MCP access. Restoring an account leaves builds private.
+Members can report a public build from its detail page. A moderation hold
+prevents sharing until released. The quotas section caps per-account items,
+builds and acquisitions for web and MCP writes. A rejected batch rolls back.

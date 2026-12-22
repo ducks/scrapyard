@@ -23,6 +23,11 @@ pub enum Command {
         origin: Option<String>,
     },
     Check,
+    /// Grant administrative privileges to an existing account.
+    Promote {
+        #[arg(long)]
+        user: String,
+    },
     /// Render a standalone catalogue of one account’s shared builds.
     Export {
         #[arg(long)]
@@ -46,6 +51,10 @@ pub struct Config {
     pub origin: String,
     pub currency: String,
     pub registration: bool,
+    #[serde(default)]
+    pub invite_only: bool,
+    #[serde(default)]
+    pub quotas: crate::admin::Quotas,
     pub sendmail: Option<PathBuf>,
     pub session_hours: u32,
     pub categories: Vec<String>,

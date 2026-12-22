@@ -144,6 +144,10 @@ pub fn invalidate(db: &Connection, user: i64) -> Result<()> {
 }
 pub fn erase(db: &Connection, s: &Session, f: &Form) -> Result<()> {
     require(
+        !crate::admin::is_admin(db, s.owner)?,
+        "Transfer administration before deleting your account.",
+    )?;
+    require(
         value(f, "confirm") == s.username,
         "Type your username to confirm deletion.",
     )?;

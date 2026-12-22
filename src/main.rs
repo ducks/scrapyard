@@ -7,6 +7,11 @@ async fn main() -> anyhow::Result<()> {
     if let Some(db) = args.db {
         cfg.database = db
     }
+    if let Command::Promote { user } = args.command {
+        cfg.validate()?;
+        store::init(&cfg)?;
+        return scrapyard::admin::promote(&store::open(&cfg)?, &user);
+    }
     if let Command::Export { user, output } = args.command {
         cfg.display_font = std::env::var_os("SCRAPYARD_EXPORT_FONT")
             .map(Into::into)

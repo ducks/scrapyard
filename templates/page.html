@@ -35,7 +35,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 {% if !discoverable %}<meta name="robots" content="noindex, nofollow">{% endif %}
 <meta name="theme-color" content="#101112">
-<title>{% if tab=="/settings" %}Settings / {% else if tab=="/recover" %}Recovery / {% else if tab=="profile" %}@{{ handle }} / {% else if tab=="/explore" %}Explore / {% else if tab=="/" %}Hardware catalogue / {% else if tab=="/register" %}Create account / {% else if tab=="/builds" %}Builds / {% else if tab=="/inventory" %}Inventory / {% else if tab=="/acquisitions" %}Acquisitions / {% else if tab=="/connections" %}Connections / {% else if tab=="detail" %}{{ build.name }} / {% else if tab=="public" %}{{ public.name }} / {% endif %}{{ cfg.name }}</title>
+<title>{% if tab=="/admin" %}Administration / {% else if tab=="/settings" %}Settings / {% else if tab=="/recover" %}Recovery / {% else if tab=="profile" %}@{{ handle }} / {% else if tab=="/explore" %}Explore / {% else if tab=="/" %}Hardware catalogue / {% else if tab=="/register" %}Create account / {% else if tab=="/builds" %}Builds / {% else if tab=="/inventory" %}Inventory / {% else if tab=="/acquisitions" %}Acquisitions / {% else if tab=="/connections" %}Connections / {% else if tab=="detail" %}{{ build.name }} / {% else if tab=="public" %}{{ public.name }} / {% endif %}{{ cfg.name }}</title>
 <link rel="stylesheet" href="/static/style.css"><link rel="icon" href="/favicon.ico"></head>
 <body><a class="skip" href="#main">Skip to content</a>
 <header><div class="strip"><span><i></i>{% if let Some(url) = cfg.organization_url %}<a href="{{ url }}">{{ cfg.organization }}</a>{% else %}{{ cfg.organization }}{% endif %}</span>
@@ -74,9 +74,13 @@
 {% else if tab=="public" %}
 <section><div class="section-head"><h2>{{ public.name }}</h2><span>{% if discoverable %}<a href="/@{{ public.handle }}">@{{ public.handle }}</a>{% else %}@{{ public.handle }}{% endif %} / {{ public.stage }}</span></div>
 <p>{{ public.description }}</p>{% for (category,model) in public.parts %}<article><small>{{ category }}</small><h3>{{ model }}</h3></article>{% else %}<p>No parts assigned.</p>{% endfor %}</section>
+{% if !csrf.is_empty() %}<details><summary>Report this build</summary>
+{% call form("report","") %}<input type="hidden" name="handle" value="{{ public.handle }}"><input type="hidden" name="slug" value="{{ slug }}"><label>Reason<textarea required name="reason" maxlength="1000"></textarea></label><button>Submit report</button></form></details>{% endif %}
+{% else if tab=="/admin" %}
+{% include "admin.html" %}
 {% else if tab=="/settings" %}
 <section><div><h2>Settings</h2><p>@{{ username }} / {{ account.sessions }} active sessions</p>
-<p><a href="/connections">Manage MCP token ↗</a></p>
+{% if admin %}<p><a href="/admin">Administration ↗</a></p>{% endif %}<p><a href="/connections">Manage MCP token ↗</a></p>
 {% call form("other_sessions","") %}<button>Sign out other sessions</button></form>
 {% call form("export_account","") %}<p>Download your inventory, builds and acquisitions including private notes.</p><button>Download JSON</button></form>
 <details><summary>Change password</summary>
@@ -102,6 +106,7 @@
 {% if notice %}<p>If the address is eligible, a code will arrive shortly. It expires in 15 minutes.</p>{% endif %}
 {% endif %}<p><a href="/">Back to sign in</a></p></div>
 <aside>{% if tab=="/recover" %}{% call form("reset","") %}{% else %}{% call form("register","") %}
+{% if cfg.invite_only %}<label>Invitation<input required name="invite"></label>{% endif %}
 <label>Username<input name="username" required autocomplete="username" minlength="3" maxlength="32"></label>{% endif %}
 {% if cfg.sendmail.is_some() %}<label>Email code<input name="code" required autocomplete="one-time-code"></label>{% endif %}
 <label>New password<input type="password" name="password" required minlength="12" autocomplete="new-password"></label>

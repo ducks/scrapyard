@@ -10,5 +10,11 @@ origin = "http://127.0.0.1:8741"
 database = "accounts.sqlite3"
 currency = "USD"
 registration = true
+invite_only = false
 session_hours = 168
 categories = ["Motherboard", "CPU", "Memory", "GPU", "Storage", "Power supply", "Chassis", "Cooler", "Network adapter", "Switch", "Backplane", "Drive enclosure", "Storage controller", "Rack hardware", "Other"]
+
+[quotas]
+builds = 100
+items = 2000
+acquisitions = 500

@@ -30,6 +30,7 @@ pub fn init(cfg: &Config) -> Result<()> {
     tx.execute_batch(include_str!("../migrations/002_mcp.sql"))?;
     tx.execute_batch(include_str!("../migrations/003_profiles.sql"))?;
     tx.execute_batch(include_str!("../migrations/004_accounts.sql"))?;
+    tx.execute_batch(include_str!("../migrations/005_administration.sql"))?;
     tx.commit()?;
     Ok(())
 }
@@ -67,6 +68,7 @@ pub(crate) fn write(
     cfg: &Config,
 ) -> Result<(String, String)> {
     let action = value(f, "action");
+    cfg.quotas.check(db, user, action)?;
     let key = value(f, "id");
     let item = value(f, "item");
     let name = value(f, "name");

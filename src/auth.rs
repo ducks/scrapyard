@@ -77,6 +77,15 @@ pub fn authenticate(db: &mut Connection, cfg: &Config, f: &Form, register: bool)
     };
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     if register {
+        if cfg.invite_only {
+            require(
+                tx.execute(
+                    "DELETE FROM invitations WHERE digest=? AND expires>unixepoch()",
+                    [digest(value(f, "invite"))],
+                )? == 1,
+                "Invalid or expired invitation.",
+            )?;
+        }
         require(
             tx.execute(
                 "INSERT OR IGNORE INTO users(username,password_hash) VALUES(?,?)",
@@ -90,7 +99,7 @@ pub fn authenticate(db: &mut Connection, cfg: &Config, f: &Form, register: bool)
     }
     let token = id();
     tx.execute("DELETE FROM sessions WHERE expires<=unixepoch()", [])?;
-    require(tx.execute("INSERT INTO sessions SELECT ?,id,?,unixepoch()+? FROM users WHERE username=? AND password_hash=?",params![digest(&token),id(),cfg.session_hours*3600,username,hash])?==1,"Account unavailable.")?;
+    require(tx.execute("INSERT INTO sessions SELECT ?,id,?,unixepoch()+? FROM users WHERE username=? AND password_hash=? AND id NOT IN (SELECT owner FROM suspended)",params![digest(&token),id(),cfg.session_hours*3600,username,hash])?==1,"Account unavailable.")?;
     tx.commit()?;
     Ok(token)
 }

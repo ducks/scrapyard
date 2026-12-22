@@ -153,6 +153,72 @@ def email_flow(mail):
         assert not check.execute("PRAGMA foreign_key_check").fetchall()
 
 
+def admin_flow():
+    a, member, anon, guest = (Browser() for _ in range(4))
+    password = "synthetic phrase"
+    for user,name in [(a,"alice"),(member,"bob")]:
+        user.request("/")
+        user.post("login",username=name,password=password)
+    member.request("/admin",403)
+    member.post("admin_promote",403,id="bob")
+    assert "Administration" in a.request("/settings")
+    a.post("admin_suspend",422,id="alice")
+    def invite():
+        return re.search('readonly value="([a-f0-9]{32})"',a.post("admin_invite"))[1]
+    revoked = invite()
+    a.post("admin_revoke_invites")
+    code = invite()
+    assert "Invitation" in guest.request("/register")
+    guest.post("register",422,username="third",password=password,invite=revoked)
+    guest.post("register",username="third",password=password,invite=code)
+    anon.request("/register")
+    anon.post("register",422,username="fourth",password=password,invite=code)
+    token = re.search('readonly value="(sy_[a-f0-9]{64})"', guest.post("issue_token"))[1]
+    payload = dict(jsonrpc="2.0", id=1, method="tools/call",
+                   params=dict(name="create_build", arguments=dict(name="Oversize",
+                   parts=[dict(quantity=2, model="Bench", category="CPU")])))
+    req = urllib.request.Request(origin+"/mcp",json.dumps(payload).encode(),{
+        "Authorization":"Bearer "+token, "Content-Type":"application/json",
+        "Accept":"application/json, text/event-stream"})
+    with guest.client.open(req,timeout=5) as response:
+        failure=json.load(response)["result"]
+        assert failure["isError"] and "quota" in failure["content"][0]["text"]
+    guest.post("revoke_token")
+    guest.post("add_build",name="Workstation",stage="Planning")
+    key = guest.url.split("/")[-1]
+    guest.post("add_build",422,name="Second",stage="Planning")
+    guest.post("add_item",model="Sample",category="CPU")
+    guest.post("add_item",422,model="Second",category="CPU")
+    guest.post("add_bundle",name="Lot")
+    guest.post("add_bundle",422,name="Lot2")
+    guest.post("publish",id=key)
+    assert "Report this build" in member.request("/@third/workstation")
+    member.post("report",handle="third",slug="workstation",reason="Synthetic report")
+    assert "Synthetic report" in a.request("/admin")
+    a.post("admin_hide",id="third",slug="workstation")
+    anon.request("/@third/workstation",404)
+    guest.post("publish",422,id=key)
+    guest.post("share",422,id=key)
+    a.post("admin_release",id="third",slug="workstation")
+    guest.post("publish",id=key)
+    anon.request("/@third/workstation")
+    guest.post("issue_token")
+    a.post("admin_suspend",id="third")
+    anon.request("/@third/workstation",404)
+    guest.post("add_build",401,name="Bad",stage="Testing")
+    guest.request("/")
+    guest.post("login",422,username="third",password=password)
+    a.post("admin_restore",id="third")
+    guest.post("login",username="third",password=password)
+    assert "Generate token" in guest.request("/connections")
+    anon.request("/@third/workstation",404)
+    a.post("admin_promote",id="bob")
+    member.request("/admin")
+    a.post("admin_demote",id="bob")
+    member.request("/admin",403)
+    print("Role, invite, moderation, quota and revocation flows passed")
+
+
 def scenario():
     a, b = Browser(), Browser()
     local = origin.replace("127.0.0.1", "localhost")
@@ -269,12 +335,16 @@ with tempfile.TemporaryDirectory() as tmp:
     fake = Path(tmp) / "sendmail"
     fake.write_text("#!" + sys.executable + "\nimport sys\nopen(" + repr(str(mail)) + ", 'w').write(sys.stdin.read())\n")
     fake.chmod(0o700)
-    for mode in ("standard", "closed", "mail"):
+    for mode in ("standard", "closed", "mail", "admin"):
         closed = mode == "closed"
         config = Path(tmp) / "test.toml"
         settings = Path("config/scrapyard.toml").read_text()
         if mode == "mail":
-            settings += f'\nsendmail = "{fake}"\n'
+            settings = f'sendmail = "{fake}"\n' + settings
+        if mode == "admin":
+            subprocess.run([*args, "promote", "--user", "alice"], check=True, env=env)
+            settings = settings.replace("invite_only = false","invite_only = true")
+            settings = re.sub(r"^(items|builds|acquisitions) = [0-9]+", r"\1 = 1", settings, flags=re.M)
         config.write_text(settings.replace("registration = true", "registration = false") if closed else settings)
         proc = subprocess.Popen([*args, "--config", config, "serve", "--bind", bind, "--origin", origin], env=env)
         try:
@@ -286,7 +356,9 @@ with tempfile.TemporaryDirectory() as tmp:
                     break
                 except urllib.error.URLError:
                     time.sleep(.05)
-            if mode == "mail":
+            if mode == "admin":
+                admin_flow()
+            elif mode == "mail":
                 email_flow(mail)
             elif closed:
                 c = Browser()
