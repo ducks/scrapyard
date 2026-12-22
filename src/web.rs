@@ -52,7 +52,7 @@ pub fn app(cfg: Config) -> Result<Router> {
     let alias = canonical
         .strip_prefix("http://127.0.0.1")
         .map(|port| format!("localhost{port}"));
-    Ok(Router::new().route("/admin",get(view)).route("/settings",get(view)).route("/recover",get(view)).route("/dashboard",get(view)).route("/explore",get(view)).route("/{handle}",get(view)).route("/{handle}/{slug}",get(view)).route("/mcp",post(crate::mcp::endpoint)).route("/connections",get(view)).route("/",get(view)).route("/register",get(view)).route("/builds",get(view)).route("/builds/{id}",get(view)).route("/inventory",get(view)).route("/acquisitions",get(view)).route("/share/{id}",get(view)).route("/action",post(change))
+    Ok(Router::new().route("/healthz",get(crate::guard::health)).route("/admin",get(view)).route("/settings",get(view)).route("/recover",get(view)).route("/dashboard",get(view)).route("/explore",get(view)).route("/{handle}",get(view)).route("/{handle}/{slug}",get(view)).route("/mcp",post(crate::guard::mcp)).route("/connections",get(view)).route("/",get(view)).route("/register",get(view)).route("/builds",get(view)).route("/builds/{id}",get(view)).route("/inventory",get(view)).route("/acquisitions",get(view)).route("/share/{id}",get(view)).route("/action",post(change))
 .route("/static/{file}",get(asset)).route("/favicon.ico",get(||async{asset(Path("mark.svg".into())).await}))
 .route("/static/display.woff2",get(move||async move{match font{Some(bytes)=>([(header::CONTENT_TYPE,"font/woff2")],bytes).into_response(),None=>StatusCode::NOT_FOUND.into_response()}}))
 .layer(DefaultBodyLimit::max(65536))
@@ -67,7 +67,11 @@ async move{
 if let Some(r)=redirect{return r.into_response()}
 if !valid{return StatusCode::BAD_REQUEST.into_response()}
 let index=req.uri().path().starts_with("/@") || matches!(req.uri().path(),"/"|"/explore");
+let started=std::time::Instant::now();
 let mut res=next.run(req).await;
+if res.status().is_server_error()||res.status()==StatusCode::TOO_MANY_REQUESTS||started.elapsed().as_secs()>=2{
+    eprintln!("request status={} elapsed_ms={}",res.status().as_u16(),started.elapsed().as_millis());
+}
 if !index || !res.status().is_success(){res.headers_mut().insert("x-robots-tag",header::HeaderValue::from_static("noindex"));}
 for (key,val) in [("content-security-policy","default-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"),("cache-control","no-store"),("x-content-type-options","nosniff"),("referrer-policy","same-origin")]{res.headers_mut().insert(key,header::HeaderValue::from_static(val));}res}
 })).with_state(Arc::new(cfg)))
@@ -93,7 +97,7 @@ async fn run(job: impl FnOnce() -> Result<Response> + Send + 'static) -> Respons
     match tokio::task::spawn_blocking(job).await{
 Ok(Ok(r))=>r,
 Ok(Err(e)) if e.is::<Problem>()=>(StatusCode::UNPROCESSABLE_ENTITY,Html(format!("<link rel=stylesheet href=/static/style.css><section><h2>Check entry</h2><p>{}</p>Use Back to edit your entry or <a href=/>return home</a>.</section>",e.downcast_ref::<Problem>().unwrap().0))).into_response(),
-other=>{eprintln!("Request failed {other:?}");StatusCode::INTERNAL_SERVER_ERROR.into_response()}}
+_=>{eprintln!("Request failed");StatusCode::INTERNAL_SERVER_ERROR.into_response()}}
 }
 fn cookie<'a>(headers: &'a HeaderMap, key: &str) -> &'a str {
     headers
@@ -260,7 +264,15 @@ async fn view(State(cfg): State<App>, uri: Uri, h: HeaderMap) -> Response {
     })
     .await
 }
-async fn change(State(cfg): State<App>, h: HeaderMap, axum::Form(f): axum::Form<Form>) -> Response {
+async fn change(
+    State(cfg): State<App>,
+    axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>,
+    h: HeaderMap,
+    axum::Form(f): axum::Form<Form>,
+) -> Response {
+    if !cfg.limits.allow(peer.ip(), &h, Some(&f)) {
+        return cfg.limits.rejected();
+    }
     if !h.get("origin").is_some_and(|v| v == cfg.origin.as_str()) {
         return StatusCode::FORBIDDEN.into_response();
     }
@@ -269,6 +281,11 @@ async fn change(State(cfg): State<App>, h: HeaderMap, axum::Form(f): axum::Form<
         let secret = cookie(&h, "sy_session");
         let csrf = value(&f, "csrf");
         let action = value(&f, "action");
+        static LIMIT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+        let _permit=if matches!(action,"login"|"register"|"request_registration"|"request_reset"|"reset"|"attach_email"|"delete_account"|"change_password"){
+            let Ok(permit)=LIMIT.try_acquire() else{return Ok(cfg.limits.rejected())};
+            Some(permit)
+        }else{None};
         if matches!(action, "login" | "register" | "request_registration" | "request_reset" | "reset") {
             if csrf.is_empty()
                 || csrf != cookie(&h, "sy_form")
@@ -276,10 +293,6 @@ async fn change(State(cfg): State<App>, h: HeaderMap, axum::Form(f): axum::Form<
             {
                 return Ok(StatusCode::FORBIDDEN.into_response());
             }
-            static LIMIT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
-            let Ok(_permit) = LIMIT.try_acquire() else {
-                return Ok(StatusCode::TOO_MANY_REQUESTS.into_response());
-            };
             if matches!(action,"request_registration"|"request_reset"){
                 let (purpose,dest)=if action=="request_reset"{("reset","/recover?sent")}else{("register","/register?sent")};
                 crate::account::send(&db,&cfg,&f,purpose,None)?;

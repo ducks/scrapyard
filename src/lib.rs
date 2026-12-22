@@ -3,6 +3,7 @@ pub mod admin;
 pub mod auth;
 pub mod community;
 pub mod export;
+pub mod guard;
 pub mod mcp;
 pub mod model;
 pub mod store;

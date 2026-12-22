@@ -107,3 +107,32 @@ _=>return Err(Problem("Unknown action.").into())};
     require(n == 1, unavailable)?;
     Ok((dest, new))
 }
+
+/// Readiness must never initialize a missing or unrelated database.
+pub fn ready(cfg: &Config, full: bool) -> Result<()> {
+    let db =
+        Connection::open_with_flags(&cfg.database, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    db.busy_timeout(std::time::Duration::from_secs(2))?;
+    ensure!(
+        db.query_row("PRAGMA application_id", [], |r| r.get::<_, i64>(0))? == 1396920882,
+        "Wrong database"
+    );
+    ensure!(
+        db.query_row("SELECT currency FROM settings", [], |r| r
+            .get::<_, String>(0))?
+            == cfg.currency,
+        "Currency mismatch"
+    );
+    db.prepare("SELECT u.id FROM users u LEFT JOIN sessions s ON u.id=s.owner LEFT JOIN admins a ON u.id=a.owner LEFT JOIN publications p ON u.id=p.owner LIMIT 1")?;
+    if full {
+        ensure!(
+            db.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))? == "ok",
+            "Integrity check failed"
+        );
+        ensure!(
+            !db.prepare("PRAGMA foreign_key_check")?.exists([])?,
+            "Foreign key check failed"
+        );
+    }
+    Ok(())
+}

@@ -21,7 +21,7 @@
         };
       });
       devShells = each (pkgs: { default = pkgs.mkShell {
-        packages = with pkgs; [ rustc cargo rustfmt clippy gnumake git python3 stdenv.cc sqlite docker chromium ];
+        packages = with pkgs; [ rustc cargo rustfmt clippy gnumake git python3 stdenv.cc sqlite docker chromium restic caddy ];
       }; });
       checks = each (pkgs: { package = self.packages.${pkgs.stdenv.hostPlatform.system}.default; });
     };

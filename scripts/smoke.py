@@ -112,6 +112,11 @@ def email_flow(mail):
     a.post("register", 422, **user)
     address = "casey@example.test"
     a.post("request_registration", email=address)
+    expired = code()
+    with sqlite3.connect(path) as fixture:
+        fixture.execute("UPDATE challenges SET expires=0")
+    a.post("register",422,code=expired,**user)
+    a.post("request_registration",email=address)
     signup = code()
     a.post("register", code=signup, **user)
     assert address in a.request("/settings")
@@ -335,12 +340,14 @@ with tempfile.TemporaryDirectory() as tmp:
     fake = Path(tmp) / "sendmail"
     fake.write_text("#!" + sys.executable + "\nimport sys\nopen(" + repr(str(mail)) + ", 'w').write(sys.stdin.read())\n")
     fake.chmod(0o700)
-    for mode in ("standard", "closed", "mail", "admin"):
+    for mode in ("standard", "closed", "mail", "admin", "limits"):
         closed = mode == "closed"
         config = Path(tmp) / "test.toml"
         settings = Path("config/scrapyard.toml").read_text()
         if mode == "mail":
             settings = f'sendmail = "{fake}"\n' + settings
+        if mode == "limits":
+            settings = settings.replace("auth_per_identity = 12","auth_per_identity = 2")
         if mode == "admin":
             subprocess.run([*args, "promote", "--user", "alice"], check=True, env=env)
             settings = settings.replace("invite_only = false","invite_only = true")
@@ -356,7 +363,26 @@ with tempfile.TemporaryDirectory() as tmp:
                     break
                 except urllib.error.URLError:
                     time.sleep(.05)
-            if mode == "admin":
+            Browser().request("/healthz")
+            if mode == "limits":
+                c = Browser()
+                c.request("/")
+                for action in ("login", "register"):
+                    name = "alice" if action == "login" else "trial"
+                    for status in (422, 422, 429):
+                        c.post(action, status, username=name,password="short")
+                c.post("login",username="bob",password="synthetic phrase")
+                c.post("admin_invite",403)
+                moved = Path(tmp)/"saved.sqlite3"
+                path.rename(moved)
+                try:
+                    c.request("/healthz",503)
+                    assert not path.exists()
+                finally:
+                    moved.rename(path)
+                c.request("/healthz")
+                print("HTTP rate limits and readiness recovery passed")
+            elif mode == "admin":
                 admin_flow()
             elif mode == "mail":
                 email_flow(mail)
