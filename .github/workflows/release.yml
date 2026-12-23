@@ -1,0 +1,63 @@
+name: Release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check release version and ancestry
+        if: github.event_name == 'push'
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          git merge-base --is-ancestor HEAD origin/main
+      - name: Test and package Linux x86_64
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y restic
+          make setup
+          make release
+          git diff --exit-code HEAD
+      - name: Verify the distribution
+        run: |
+          (cd dist && sha256sum --check ./*.tar.gz.sha256)
+          tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP"
+          python3 scripts/smoke.py "$RUNNER_TEMP"/scrapyard-*/scrapyard
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scrapyard-linux-x86_64
+          path: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: scrapyard-linux-x86_64
+      - name: Publish the tested archive and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check ./*.tar.gz.sha256
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes ./*.tar.gz ./*.tar.gz.sha256
